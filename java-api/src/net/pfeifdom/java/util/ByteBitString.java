@@ -43,8 +43,6 @@ import java.nio.LongBuffer;
 import java.util.Arrays;
 import java.util.function.IntToLongFunction;
 
-import net.pfeifdom.java.util.BitString.Primitive;
-
 /**
  * Creates a BitString that is backed by an array of bytes.
  * 
@@ -59,8 +57,6 @@ public class ByteBitString extends BitString {
      * 
      */
     private static final long serialVersionUID = -721880741388640972L;
-    
-    private static final int ADDRESS_BITS_PER_WORD = 3;
     
     /**
      * The internal field corresponding to the serialField "bits".
@@ -483,7 +479,7 @@ public class ByteBitString extends BitString {
     //    }
 
     static int byteIndex(int bitIndex) {
-        return bitIndex >> ADDRESS_BITS_PER_WORD;
+        return bitIndex >> ADDRESS_BITS_PER_BYTE;
     }
     
     @Override

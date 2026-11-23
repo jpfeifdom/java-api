@@ -57,8 +57,6 @@ public class LongBitString extends BitString {
      */
     private static final long serialVersionUID = -2708453565589332571L;
     
-    private static final int ADDRESS_BITS_PER_WORD = 6;
-    
     /**
      * The internal field corresponding to the serialField "bits".
      */
@@ -450,7 +448,7 @@ public class LongBitString extends BitString {
     }
     
     static int longIndex(int bitIndex) {
-        return bitIndex >> ADDRESS_BITS_PER_WORD;
+        return bitIndex >> ADDRESS_BITS_PER_LONG;
     }
     
     @Override

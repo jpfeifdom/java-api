@@ -158,6 +158,20 @@ public abstract class BitString implements Cloneable, Serializable  {
     private static final long WORD_MASK = 0xffffffffffffffffL;
     private static final long BIT_MASK = 0x8000000000000000L;
     
+    static final int ADDRESS_BITS_PER_BYTE = 3;
+    static final int ADDRESS_BITS_PER_CHAR = 4;
+    static final int ADDRESS_BITS_PER_DOUBLE = 6;
+    static final int ADDRESS_BITS_PER_FLOAT = 5;
+    static final int ADDRESS_BITS_PER_INT = 5;
+    static final int ADDRESS_BITS_PER_LONG = 6;
+    static final int ADDRESS_BITS_PER_SHORT = 4;
+    static final int MASK_BYTE_BITS = Byte.SIZE - 1;
+    static final int MASK_CHAR_BITS = Character.SIZE - 1;
+    static final int MASK_DOUBLE_BITS = Double.SIZE - 1;
+    static final int MASK_FLOAT_BITS = Float.SIZE - 1;
+    static final int MASK_INT_BITS = Integer.SIZE - 1;
+    static final int MASK_LONG_BITS = Long.SIZE - 1;
+    static final int MASK_SHORT_BITS = Short.SIZE - 1;
     static final int MAX_BYTES = Integer.MAX_VALUE / Byte.SIZE + 1;
     static final int MAX_CHARS = Integer.MAX_VALUE / Character.SIZE + 1;
     static final int MAX_DOUBLES = Integer.MAX_VALUE / Double.SIZE + 1;
@@ -166,23 +180,69 @@ public abstract class BitString implements Cloneable, Serializable  {
     static final int MAX_LONGS = Integer.MAX_VALUE / Long.SIZE + 1;
     static final int MAX_SHORTS = Integer.MAX_VALUE / Short.SIZE + 1;
     
-    public static final BitString ONES = new Constant(WORD_MASK);
-    public static final BitString ZEROS = new Constant(0L);
+    static int byteCount(int bitCount) {
+        return (bitCount >> ADDRESS_BITS_PER_BYTE) + Integer.signum(bitCount & MASK_BYTE_BITS);
+    }
     
+    static int charCount(int bitCount) {
+        return (bitCount >> ADDRESS_BITS_PER_CHAR) + Integer.signum(bitCount & MASK_CHAR_BITS);
+    }
+    
+    static int doubleCount(int bitCount) {
+        return (bitCount >> ADDRESS_BITS_PER_DOUBLE) + Integer.signum(bitCount & MASK_DOUBLE_BITS);
+    }
+    
+    static int floatCount(int bitCount) {
+        return (bitCount >> ADDRESS_BITS_PER_FLOAT) + Integer.signum(bitCount & MASK_FLOAT_BITS);
+    }
+    
+    static int intCount(int bitCount) {
+        return (bitCount >> ADDRESS_BITS_PER_INT) + Integer.signum(bitCount & MASK_INT_BITS);
+    }
+    
+    static int longCount(int bitCount) {
+        return (bitCount >> ADDRESS_BITS_PER_LONG) + Integer.signum(bitCount & MASK_LONG_BITS);
+    }
+    
+    static int shortCount(int bitCount) {
+        return (bitCount >> ADDRESS_BITS_PER_SHORT) + Integer.signum(bitCount & MASK_SHORT_BITS);
+    }
+    
+    /**
+     * A 1 bit.
+     */
     public static final boolean ONE = true;
+    
+    /**
+     * A 0 bit.
+     */
     public static final boolean ZERO = false;
+    
+    /**
+     * A 1 fill value. Identical to a 1 bit.
+     */
     public static final boolean ONE_FILL = ONE;
+    
+    /**
+     * A 0 fill value. Identical to a 0 bit.
+     */
     public static final boolean ZERO_FILL = ZERO;
+    
+    /**
+     * A 1 pad value. Identical to a 1 bit.
+     */
     public static final boolean ONE_PAD = ONE;
+    
+    /**
+     * A 0 pad value. Identical to a 0 bit.
+     */
     public static final boolean ZERO_PAD = ZERO;
+    
     private static final boolean ONE_DFLT = ONE;
     private static final boolean ZERO_DFLT = ZERO;
     
     /**
      * Bitwise unary operators.
-     * 
-     * @author james
-     *
      */
     public enum UnaryOp {
         /**
@@ -198,8 +258,8 @@ public abstract class BitString implements Cloneable, Serializable  {
         private LongBinaryOperator bitOp() { return bitOp; }
 
         /**
-         * Returns unary operator <b>SET</b> if the specified bit is true, otherwise,
-         * unary operator <b>CLEAR</b> is returned.
+         * Returns the unary operator <b>SET</b> if the specified bit is true,
+         * otherwise, the unary operator <b>CLEAR</b> is returned.
          * 
          * @param bit used to select either SET or CLEAR
          * 
@@ -210,29 +270,173 @@ public abstract class BitString implements Cloneable, Serializable  {
     
     /**
      * Bitwise binary operators.
-     * 
-     * @author james
-     *
      */
     public enum BinaryOp {
         /**
-         * 
+         * {@code p & q}
+         * <pre>
+         *               q
+         *              
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 0 | 0 |
+         *     p  ---|-------|
+         *         1 | 0 | 1 |
+         *        ============
+         * </pre>
          */
-        AND     ((lArg, rArg) -> { return lArg & rArg; }),
-        ANDNOT  ((lArg, rArg) -> { return lArg & ~rArg; }),
-        COPY    ((lArg, rArg) -> { return rArg; }),
-        COPYNOT ((lArg, rArg) -> { return ~rArg; }),
-        NAND    ((lArg, rArg) -> { return ~(lArg & rArg); }),
-        NANDNOT ((lArg, rArg) -> { return ~lArg | rArg; }),
-        NOR     ((lArg, rArg) -> { return ~(lArg | rArg); }),
-        NORNOT  ((lArg, rArg) -> { return ~lArg & rArg; }),
-        OR      ((lArg, rArg) -> { return lArg | rArg; }),
-        ORNOT   ((lArg, rArg) -> { return lArg | ~rArg; }),
-        XNOR    ((lArg, rArg) -> { return ~(lArg ^ rArg); }),
+        AND     ((p, q) -> { return p & q; }),
         /**
-         * 
+         * {@code p & ~q}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 0 | 0 |
+         *     p  ---|-------|
+         *         1 | 1 | 0 |
+         *        ============
+         * </pre>
          */
-        XOR     ((lArg, rArg) -> { return lArg ^ rArg; });
+        ANDNOT  ((p, q) -> { return p & ~q; }),
+        /**
+         * {@code q}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 0 | 1 |
+         *      p  --|-------|
+         *         1 | 0 | 1 |
+         *        ============
+         * </pre>
+         */
+        COPY    ((p, q) -> { return q; }),
+        /**
+         * {@code ~q}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 1 | 0 |
+         *      p  --|-------|
+         *         1 | 1 | 0 |
+         *        ============
+         * </pre>
+         */
+        COPYNOT ((p, q) -> { return ~q; }),
+        /**
+         * {@code ~(p & q)}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 1 | 1 |
+         *     p  ---|-------|
+         *         1 | 1 | 0 |
+         *        ============
+         * </pre>
+         */
+        NAND    ((p, q) -> { return ~(p & q); }),
+        /**
+         * {@code ~(p & ~q)}  or  {@code ~p | q}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 1 | 1 |
+         *     p  ---|-------|
+         *         1 | 0 | 1 |
+         *        ============
+         * </pre>
+         */
+        NANDNOT ((p, q) -> { return ~p | q; }),
+        /**
+         * {@code ~(p | q)}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 1 | 0 |
+         *     p  ---|-------|
+         *         1 | 0 | 0 |
+         *        ============
+         * </pre>
+         */
+        NOR     ((p, q) -> { return ~(p | q); }),
+        /**
+         * {@code ~(p | ~q)}  or  {@code ~p & q)}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 0 | 1 |
+         *     p  ---|-------|
+         *         1 | 0 | 0 |
+         *        ============
+         * </pre>
+         */
+        NORNOT  ((p, q) -> { return ~p & q; }),
+        /**
+         * {@code p | q}
+         * <pre>
+         *               q
+         *               
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 0 | 1 |
+         *     p  ---|-------|
+         *         1 | 1 | 1 |
+         *        ============
+         * </pre>
+         */
+        OR      ((p, q) -> { return p | q; }),
+        /**
+         * {@code p | ~q}
+         * <pre>
+         *               q
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 1 | 0 |
+         *     p  ---|-------|
+         *         1 | 1 | 1 |
+         *        ============
+         * </pre>
+         */
+        ORNOT   ((p, q) -> { return p | ~q; }),
+        /**
+         * {@code ~(p ^ q})
+         * <pre>
+         *               q
+         *           | 0 | 1 |
+         *        ===|=======|
+         *         0 | 1 | 0 |
+         *     p  ---|-------|
+         *         1 | 0 | 1 |
+         *        ============
+         * </pre>
+         */
+        XNOR    ((p, q) -> { return ~(p ^ q); }),
+        /**
+         * {@code p ^ q}
+         * <pre>
+         *             value
+         *           | 0 | 1 |
+         *        ===|=======|
+         *   this  0 | 0 | 1 |
+         *    bit ---|-------|
+         *  value  1 | 1 | 0 |
+         *        ============
+         * </pre>
+         */
+        XOR     ((p, q) -> { return p ^ q; });
         private LongBinaryOperator op;
         private BinaryOp(LongBinaryOperator op) { this.op = op; }
         private LongBinaryOperator op() { return op; }
@@ -240,9 +444,6 @@ public abstract class BitString implements Cloneable, Serializable  {
     
     /**
      * Operation directions.
-     * 
-     * @author james
-     *
      */
     public enum Direction {
         LEFT        (false),
@@ -263,9 +464,6 @@ public abstract class BitString implements Cloneable, Serializable  {
     
     /**
      * Operation positions.
-     * 
-     * @author james
-     *
      */
     public enum Position {
         FIRST       (false),
@@ -281,6 +479,75 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
+     * Returns an immutable pseudo BitString where the supplied long value appears
+     * to repeat successively. The length of the returned BitString is
+     * Integer.MAX_VALUE; however, the actual occupied space is just the length of a
+     * long primitive. Any attempt to modify the returned BitString will throw an
+     * UnsupportedOperationException.
+     * <p>
+     * Since patterns are immutable, ranges of patterns are also immutable. However,
+     * substrings of patterns are mutable; therefore, they can be used in operations
+     * like shift and rotate.
+     * 
+     * @param longValue the pattern of bits
+     * @return an immutable BitString with the specified pattern
+     */
+    public static BitString pattern(long longValue) {
+        return new Pattern(longValue);
+    }
+    
+    /**
+     * Returns an immutable pseudo BitString where the supplied int value appears to
+     * repeat successively. The length of the returned BitString is
+     * Integer.MAX_VALUE; however, the actual occupied space is just the length of a
+     * long primitive. Any attempt to modify the returned BitString will throw an
+     * UnsupportedOperationException.
+     * <p>
+     * Since patterns are immutable, ranges of patterns are also immutable. However,
+     * substrings of patterns are mutable; therefore, they can be used in operations
+     * like shift and rotate.
+     * 
+     * @param intValue the pattern of bits
+     * @return an immutable BitString with the specified pattern
+     */
+    public static BitString pattern(int intValue) {
+        final long pattern = Integer.toUnsignedLong(intValue);
+        return pattern(pattern | (pattern << Integer.SIZE));
+    }
+    
+    /**
+     * Returns an immutable pseudo BitString where the supplied byte value appears
+     * to repeat successively. The length of the returned BitString is
+     * Integer.MAX_VALUE; however, the actual occupied space is just the length of a
+     * long primitive. Any attempt to modify the returned BitString will throw an
+     * UnsupportedOperationException.
+     * <p>
+     * Since patterns are immutable, ranges of patterns are also immutable. However,
+     * substrings of patterns are mutable; therefore, they can be used in operations
+     * like shift and rotate.
+     * 
+     * @param byteValue the pattern of bits
+     * @return an immutable BitString with the specified pattern
+     */
+    public static BitString pattern(byte byteValue) {
+        long pattern = Byte.toUnsignedLong(byteValue);
+        for (int s = Byte.SIZE; s < Long.SIZE; s <<= 1) pattern |= pattern << s;
+        return pattern(pattern);
+    }
+    
+    /**
+     * An immutable BitString of all one bits.
+     * The length of the BitString is Integer.MAX_VALUE.
+     */
+    public static final BitString ONES = pattern((byte) 0xff);
+    
+    /**
+     * An immutable BitString of all zero bits.
+     * The length of the BitString is Integer.MAX_VALUE.
+     */
+    public static final BitString ZEROS = pattern((byte) 0x00);
+    
+    /**
      * Returns a Field with the specified offset and length.
      * 
      * @param offset the offset of the Field
@@ -292,15 +559,15 @@ public abstract class BitString implements Cloneable, Serializable  {
         return new Field(offset, length);
     }
     
-//    /**
-//     * 
-//     * @param fromIndex
-//     * @param toIndex
-//     * @return
-//     */
-    public static Field indexField(int fromIndex, int toIndex) {
-        return Field.indexRange(fromIndex, toIndex);
-    }
+////    /**
+////     * 
+////     * @param fromIndex
+////     * @param toIndex
+////     * @return
+////     */
+//    public static Field indexField(int fromIndex, int toIndex) {
+//        return Field.indexRange(fromIndex, toIndex);
+//    }
     
     /**
      * A Field which represents all the bits of a BitString. The offset of this
@@ -337,6 +604,11 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (position == this.length()) return field(position == 0 ? 0 : position - 1, 0);
         return field(position, this.length() - position);
     }
+    
+//    public Field to(int toOffset) {
+//        checkThisOffset(toOffset);
+//        return field(0, toOffset + 1);
+//    }
     
     /**
      * The number of bits in this bit string
@@ -869,6 +1141,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     private boolean isValidLength(int offset, int length) {
+        assert offset >= 0;
         return length >= 0 && length <= (this.length() - offset);
     }
     
@@ -1305,14 +1578,15 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Perform the specified bitwise operation (op) on a substring of this {@code BitString}
-     * and a substring of the specified bit string (that).
+     * Perform the specified bitwise operation (op) on a substring of this
+     * {@code BitString} and a substring of the specified bit string (that). The
+     * bitwise operation is perform left to right.
      * 
      * @param thisOffset the offset of this substring
-     * @param length the length of the substrings
-     * @param that the argument bit string
+     * @param length     the length of the substrings
+     * @param that       the argument bit string
      * @param thatOffset the offset of that substring
-     * @param op the bitwise operation to perform
+     * @param op         the bitwise operation to perform
      */
     private void iBinaryOpLTR(LongBinaryOperator op,
             int thisOffset, int length, BitString that, int thatOffset) {
@@ -1352,11 +1626,12 @@ public abstract class BitString implements Cloneable, Serializable  {
                 thatWordCursor = thatLastWordIndex;
             }
             
-            // Shift that substring (the argument) so that it aligns up with this substring.
+            // Shift thatWord (the argument) so that it aligns up with thisWord.
             arg = that.shiftWord(thatShift, ZERO_FILL, thatWordCursor,
                     thatFirstWordIndex, thatLastWordIndex,
                     thatLeftMarginSize, thatRightMarginSize);
             
+            // Perform the bitwise operation on thisWord
             putWord(thisWordCursor, op.applyAsLong(getWord(thisWordCursor), arg));
             
             restoreMarginsIf(thisWordCursor,
@@ -1368,6 +1643,17 @@ public abstract class BitString implements Cloneable, Serializable  {
         
     }
     
+    /**
+     * Perform the specified bitwise operation (op) on a substring of this
+     * {@code BitString} and a substring of the specified bit string (that). The
+     * bitwise operation is perform right to left.
+     * 
+     * @param thisOffset the offset of this substring
+     * @param length     the length of the substrings
+     * @param that       the argument bit string
+     * @param thatOffset the offset of that substring
+     * @param op         the bitwise operation to perform
+     */
     private void iBinaryOpRTL(LongBinaryOperator op,
             int thisOffset, int length, BitString that, int thatOffset) {
         
@@ -1406,11 +1692,12 @@ public abstract class BitString implements Cloneable, Serializable  {
                 thatWordCursor = thatFirstWordIndex;
             }
             
-            // Shift that substring (the argument) so that it aligns up with this substring.
+            // Shift thatWord (the argument) so that it aligns up with thisWord.
             arg = that.shiftWord(thatShift, ZERO_FILL, thatWordCursor,
                     thatFirstWordIndex, thatLastWordIndex,
                     thatLeftMarginSize, thatRightMarginSize);
             
+            // Perform the bitwise operation on thisWord
             putWord(thisWordCursor, op.applyAsLong(getWord(thisWordCursor), arg));
             
             restoreMarginsIf(thisWordCursor,
@@ -1508,7 +1795,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (shift == 0) return;
         final BitString spill = new LongBitString(shift);
         this.iShiftLeft(shift, ZERO_FILL, offset, length, spill, 0, shift);
-        spill.iShiftLeft(shift, ZERO_FILL, 0, shift, this, offset+length-shift, shift);
+        this.iCopy(length - shift + offset, shift, spill, 0);
     }
     
     private void iRotateLeft(int distance, int thisOffset, int thisLength, BitString that, int thatOffset, int thatLength) {
@@ -1529,40 +1816,40 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (distance < 0) {
             if (distance == Integer.MIN_VALUE) {
                 if (distance + thisLength + thatLength <= 0) {
-                    iRotateRight(-(distance + thisLength + thatLength), thisOffset, thisLength, that, thatOffset, thatLength);
+                    that.iRotateRight(-(distance + thisLength + thatLength), thatOffset, thatLength, this, thisOffset, thisLength);
                 } else {
-                    iRotateRight(-(distance / 2), thisOffset, thisLength, that, thatOffset, thatLength);
-                    iRotateRight(-(distance / 2), thisOffset, thisLength, that, thatOffset, thatLength);
+                    that.iRotateRight(-(distance / 2), thatOffset, thatLength, this, thisOffset, thisLength);
+                    that.iRotateRight(-(distance / 2), thatOffset, thatLength, this, thisOffset, thisLength);
                 }
             } else {
-                iRotateRight(-distance, thisOffset, thisLength, that, thatOffset, thatLength);
+                that.iRotateRight(-distance, thatOffset, thatLength, this, thisOffset, thisLength);
             }
             return;
         }
         
-        // determine how many total bits from this and that need to be shifted into the spill
+        // determine how many total bits from this and that need to be copied to the spill
         final int shift = (int)(distance % ((long)thisLength + thatLength));
         if (shift == 0) return;
         final BitString spill = new LongBitString(shift);
         
-        // shift this and that into the spill
+        // copy this and that to the spill
         int thatShift = Math.min(shift, thatLength);
         int thisShift = shift - thatShift;
-        that.iShiftLeft(thatShift, ZERO_FILL, thatOffset, thatShift, spill, 0, shift);
+        spill.iCopy(0, thatShift, that, thatOffset);
         if (thisShift > 0) {
-            this.iShiftLeft(thisShift, ZERO_FILL, thisOffset, thisShift, spill, 0, shift);
+            spill.iCopy(thatShift, thisShift, this, thisOffset);
         }
         
         // shift this into that
         this.iShiftLeft(shift, ZERO_FILL, thisOffset, thisLength, that, thatOffset, thatLength);
         
-        // shift spill back into this and that
+        // copy spill back to this and that
         thisShift = Math.min(shift, thisLength);
         thatShift = shift - thisShift;
         if (thatShift > 0) {
-            spill.iShiftLeft(thatShift, ZERO_FILL, 0, shift, that, thatOffset + thatLength - thatShift, thatShift);
+            that.iCopy(thatLength - thatShift + thatOffset, thatShift, spill, 0);
         }
-        spill.iShiftLeft(thisShift, ZERO_FILL, 0, shift, this, thisOffset + thisLength - thisShift, thisShift);
+        this.iCopy(thisLength - thisShift + thisOffset, thisShift, spill, thatShift);
     }
     
     private void iRotateRight(int distance, int offset, int length) {
@@ -1583,7 +1870,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (shift == 0) return;
         final BitString spill = new LongBitString(shift);
         this.iShiftRight(shift, ZERO_FILL, offset, length, spill, 0, shift);
-        spill.iShiftRight(shift, ZERO_FILL, 0, shift, this, offset, shift);
+        this.iCopy(offset, shift, spill, 0);
     }
     
     private void iRotateRight(int distance, int thisOffset, int thisLength, BitString that, int thatOffset, int thatLength) {
@@ -1604,40 +1891,40 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (distance < 0) {
             if (distance == Integer.MIN_VALUE) {
                 if (distance + thisLength + thatLength <= 0) {
-                    iRotateLeft(-(distance + thisLength + thatLength), thisOffset, thisLength, that, thatOffset, thatLength);
+                     that.iRotateLeft(-(distance + thisLength + thatLength), thatOffset, thatLength, this, thisOffset, thisLength);
                 } else {
-                    iRotateLeft(-(distance / 2), thisOffset, thisLength, that, thatOffset, thatLength);
-                    iRotateLeft(-(distance / 2), thisOffset, thisLength, that, thatOffset, thatLength);
+                     that.iRotateLeft(-(distance / 2), thatOffset, thatLength, this, thisOffset, thisLength);
+                    that.iRotateLeft(-(distance / 2), thatOffset, thatLength, this, thisOffset, thisLength);
                 }
             } else {
-                iRotateLeft(-distance, thisOffset, thisLength, that, thatOffset, thatLength);
+                that.iRotateLeft(-distance, thatOffset, thatLength, this, thisOffset, thisLength);
             }
             return;
         }
         
-        // determine how many total bits from this and that need to be shifted into the spill
+        // determine how many total bits from this and that need to be copied to the spill
         final int shift = (int)(distance % ((long)thisLength + thatLength));
         if (shift == 0) return;
         final BitString spill = new LongBitString(shift);
         
-        // shift this and that into the spill
+        // copy this and that to the spill
         int thatShift = Math.min(shift, thatLength);
         int thisShift = shift - thatShift;
-        that.iShiftRight(thatShift, ZERO_FILL, thatOffset + thatLength - thatShift, thatShift, spill, 0, shift);
+        spill.iCopy(thisShift, thatShift, that, thatLength - thatShift + thatOffset);
         if (thisShift > 0) {
-            this.iShiftRight(thisShift, ZERO_FILL, thisOffset + thisLength - thisShift, thisShift, spill, 0, shift);
+            spill.iCopy(0, thisShift, this, thisLength - thisShift + thisOffset);
         }
         
         // shift this into that
         this.iShiftRight(shift, ZERO_FILL, thisOffset, thisLength, that, thatOffset, thatLength);
         
-        // shift spill back into this and that
+        // copy spill back to this and that
         thisShift = Math.min(shift, thisLength);
         thatShift = shift - thisShift;
         if (thatShift > 0) {
-            spill.iShiftRight(thatShift, ZERO_FILL, 0, shift, that, thatOffset, thatShift);
+            that.iCopy(thatOffset, thatShift, spill, thisShift);
         }
-        spill.iShiftRight(thisShift, ZERO_FILL, 0, shift, this, thisOffset, thisShift);
+        this.iCopy(thisOffset, thisShift, spill, 0);
     }
     
     private void iShift(Direction direction, int distance, boolean fill, int offset, int length) {
@@ -1697,13 +1984,13 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (distance < 0) {
             if (distance == Integer.MIN_VALUE) {
                 if (distance + thisLength + thatLength < 0) {
-                    iShiftRight(Integer.MAX_VALUE, fill, thisOffset, thisLength, that, thatOffset, thatLength);
+                    that.iShiftRight(Integer.MAX_VALUE, fill, thatOffset, thatLength, this, thisOffset, thisLength);
                 } else {
-                    iShiftRight(-(distance / 2), fill, thisOffset, thisLength, that, thatOffset, thatLength);
-                    iShiftRight(-(distance / 2), fill, thisOffset, thisLength, that, thatOffset, thatLength);
+                    that.iShiftRight(-(distance / 2), fill, thatOffset, thatLength, this, thisOffset, thisLength);
+                    that.iShiftRight(-(distance / 2), fill, thatOffset, thatLength, this, thisOffset, thisLength);
                 }
             } else {
-                iShiftRight(-distance, fill, thisOffset, thisLength, that, thatOffset, thatLength); 
+                that.iShiftRight(-distance, fill, thatOffset, thatLength, this, thisOffset, thisLength);
             }
             return;
         }
@@ -1716,8 +2003,8 @@ public abstract class BitString implements Cloneable, Serializable  {
         final int thisNBits = Math.min(distance, thisLength);
         final int thatNBits = Math.min(distance, thatLength);
         final int copyLength = Math.min(thisNBits, thatNBits);
-        if (distance < thisLength + thatLength) {
-            that.iCopy(thatOffset - thatNBits + thatLength, copyLength, this, thisOffset - copyLength + thisNBits);
+        if (distance < (long)thisLength + thatLength) {
+            that.iCopy(thatLength - thatNBits + thatOffset, copyLength, this, thisNBits - copyLength + thisOffset);
         }
         
         this.iShiftLeft(distance, fill, thisOffset, thisLength);
@@ -1762,13 +2049,13 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (distance < 0) {
             if (distance == Integer.MIN_VALUE) {
                 if (distance + thisLength + thatLength < 0) {
-                    iShiftLeft(Integer.MAX_VALUE, fill, thisOffset, thisLength, that, thatOffset, thatLength);
+                    that.iShiftLeft(Integer.MAX_VALUE, fill, thatOffset, thatLength, this, thisOffset, thisLength);
                 } else {
-                    iShiftLeft(-(distance / 2), fill, thisOffset, thisLength, that, thatOffset, thatLength);
-                    iShiftLeft(-(distance / 2), fill, thisOffset, thisLength, that, thatOffset, thatLength);
+                    that.iShiftLeft(-(distance / 2), fill, thatOffset, thatLength, this, thisOffset, thisLength);
+                    that.iShiftLeft(-(distance / 2), fill, thatOffset, thatLength, this, thisOffset, thisLength);
                 }
             } else {
-                iShiftLeft(-distance, fill, thisOffset, thisLength, that, thatOffset, thatLength); 
+                that.iShiftLeft(-distance, fill, thatOffset, thatLength, this, thisOffset, thisLength);
             }
             return;
         }
@@ -1781,8 +2068,8 @@ public abstract class BitString implements Cloneable, Serializable  {
         final int thisNBits = Math.min(distance, thisLength);
         final int thatNBits = Math.min(distance, thatLength);
         final int copyLength = Math.min(thisNBits, thatNBits);
-        if (distance < thisLength + thatLength) {
-            that.iCopyRTL(thatOffset - copyLength + thatNBits, copyLength, this, thisOffset - thisNBits + thisLength);
+        if (distance < (long)thisLength + thatLength) {
+            that.iCopyRTL(thatNBits - copyLength + thatOffset, copyLength, this, thisLength - thisNBits + thisOffset);
         }
         
         this.iShiftRight(distance, fill, thisOffset, thisLength);
@@ -1828,7 +2115,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         assert isValidOffset(offset);
         assert isValidLength(offset, length);
         if (length == 0) return new byte[0];
-        final byte[] bytes = new byte[(length - 1) / Byte.SIZE + 1];
+        final byte[] bytes = new byte[byteCount(length)];
         iLoadPrimitiveArray(offset, length, Byte.SIZE,
                 (index, word) -> { bytes[index] = (byte)word; });
         return bytes;
@@ -1838,7 +2125,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         assert isValidOffset(offset);
         assert isValidLength(offset, length);
         if (length == 0) return new char[0];
-        final char[] chars = new char[(length - 1) / Character.SIZE + 1];
+        final char[] chars = new char[charCount(length)];
         iLoadPrimitiveArray(offset, length, Character.SIZE,
                 (index, word) -> { chars[index] = (char)word; });
         return chars;
@@ -1848,7 +2135,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         assert isValidOffset(offset);
         assert isValidLength(offset, length);
         if (length == 0) return new double[0];
-        final double[] doubles = new double[(length - 1) / Long.SIZE + 1];
+        final double[] doubles = new double[doubleCount(length)];
         iLoadPrimitiveArray(offset, length, Long.SIZE,
                 (index, word) -> { doubles[index] = Double.longBitsToDouble(word); });
         return doubles;
@@ -1858,7 +2145,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         assert isValidOffset(offset);
         assert isValidLength(offset, length);
         if (length == 0) return new float[0];
-        final float[] floats = new float[(length - 1) / Integer.SIZE + 1];
+        final float[] floats = new float[floatCount(length)];
         iLoadPrimitiveArray(offset, length, Integer.SIZE,
                 (index, word) -> { floats[index] = Float.intBitsToFloat((int)word); });
         return floats;
@@ -1868,7 +2155,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         assert isValidOffset(offset);
         assert isValidLength(offset, length);
         if (length == 0) return new int[0];
-        final int[] ints = new int[(length - 1) / Integer.SIZE + 1];
+        final int[] ints = new int[intCount(length)];
         iLoadPrimitiveArray(offset, length, Integer.SIZE,
                 (index, word) -> { ints[index] = (int)word; });
         return ints;
@@ -1878,7 +2165,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         assert isValidOffset(offset);
         assert isValidLength(offset, length);
         if (length == 0) return new long[0];
-        final long[] longs = new long[(length - 1) / Long.SIZE + 1];
+        final long[] longs = new long[longCount(length)];
         iLoadPrimitiveArray(offset, length, Long.SIZE,
                 (index, word) -> { longs[index] = word; });
         return longs;
@@ -1888,7 +2175,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         assert isValidOffset(offset);
         assert isValidLength(offset, length);
         if (length == 0) return new short[0];
-        final short[] shorts = new short[(length - 1) / Short.SIZE + 1];
+        final short[] shorts = new short[shortCount(length)];
         iLoadPrimitiveArray(offset, length, Short.SIZE,
                 (index, word) -> { shorts[index] = (short)word; });
         return shorts;
@@ -6000,7 +6287,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Rotates this {@code BitString} and the specified bit string (other) either left or right, as specified by direction, by
+     * Rotates this {@code BitString} into the specified bit string (other) either left or right, as specified by direction, by
      * the specified number of bits (distance).
      * 
      * If distance is negative (including Integer.MIN_VALUE), a rotate in the
@@ -6026,7 +6313,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Rotates a substring of this {@code BitString} and a substring of the
+     * Rotates a substring of this {@code BitString} into a substring of the
      * specified bit string (other) either left or right, as specified by direction, by the specified number of bits (nBits).
      * 
      * If distance is negative (including Integer.MIN_VALUE), a rotate in the
@@ -6070,7 +6357,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Rotates a Field of this {@code BitString} and a Field of the specified
+     * Rotates a Field of this {@code BitString} into a Field of the specified
      * bit string (other) either left or right, as specified by direction, by the specified number of bits (nBits).
      * 
      * If distance is negative (including Integer.MIN_VALUE), a rotate in the
@@ -6145,7 +6432,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Rotates left this {@code BitString} and the specified bit string (other) by
+     * Rotates left this {@code BitString} into the specified bit string (other) by
      * the specified number of bits (nBits).
      * 
      * If nBits is negative (including Integer.MIN_VALUE), a rotateRight(|nBits|...)
@@ -6170,7 +6457,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Rotates left a Field of this {@code BitString} and a Field of the specified
+     * Rotates left a Field of this {@code BitString} into a Field of the specified
      * bit string (other) by the specified number of bits (nBits).
      * 
      * If nBits is negative (including Integer.MIN_VALUE), a rotateRight(|nBits|...) is
@@ -6250,7 +6537,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Rotates right this {@code BitString} and the specified bit string (other) by
+     * Rotates right this {@code BitString} into the specified bit string (other) by
      * the specified number of bits (nBits).
      * 
      * If nBits is negative (including Integer.MIN_VALUE), a rotateLeft(|nBits|...)
@@ -6275,7 +6562,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Rotates right a Field of this {@code BitString} and a Field of the specified
+     * Rotates right a Field of this {@code BitString} into a Field of the specified
      * bit string (other) by the specified number of bits (nBits).
      * 
      * If nBits is negative (including Integer.MIN_VALUE), a rotateLeft(|nBits|...) is
@@ -6393,7 +6680,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Shifts this {@code BitString} and the specified bit string (other) either
+     * Shifts this {@code BitString} into the specified bit string (other) either
      * left or right, as specified by direction, by the specified number of bits
      * (distance), filling any vacated positions by the specified fill value (fill).
      * 
@@ -6423,7 +6710,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Shifts a substring of this {@code BitString} and a substring of the specified
+     * Shifts a substring of this {@code BitString} into a substring of the specified
      * bit string (other) either left or right, as specified by direction, by the
      * specified number of bits (distance), filling any vacated positions by the
      * specified fill value (fill).
@@ -6477,7 +6764,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Shifts a Field of this {@code BitString} and a Field of the specified bit
+     * Shifts a Field of this {@code BitString} into a Field of the specified bit
      * string (other) either left or right, as specified by direction, by the
      * specified number of bits (distance), filling any vacated positions by the
      * specified fill value (fill).
@@ -6566,14 +6853,14 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Shifts left this {@code BitString} and the specified bit string (other) by
+     * Shifts left this {@code BitString} into the specified bit string (other) by
      * the specified number of bits (distance).
      * 
-     * If distance is negative (including Integer.MIN_VALUE), a
-     * shiftRight(|distance|...) is performed instead of a shiftLeft.
+     * If distance is negative (including Integer.MIN_VALUE), the operation is reversed;
+     * the other bit string is shifted right, |distance| bits, into this {@code BitString}.
      * <p>
      * This {@code BitString} and the other bit string are treated as one bit string
-     * where this {@code BitString} follows the other bit string. Any bits shifted
+     * where this {@code BitString} is placed to right of the other bit string. Any bits shifted
      * out on the left of the other bit string are lost. Any bits shifted out on the
      * left of this {@code BitString} are shifted into the other bit string on the
      * right; any positions vacated on the right are filled by a {@code ZERO} value.
@@ -6593,7 +6880,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Shifts left a Field of this {@code BitString} and a Field of the specified
+     * Shifts left a Field of this {@code BitString} into a Field of the specified
      * bit string (other) by the specified number of bits (distance).
      * 
      * If distance is negative (including Integer.MIN_VALUE), a
@@ -6682,7 +6969,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Shifts right this {@code BitString} and the specified bit string (other) by
+     * Shifts right this {@code BitString} into the specified bit string (other) by
      * the specified number of bits (distance).
      * 
      * If distance is negative (including Integer.MIN_VALUE), a
@@ -6709,7 +6996,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Shifts right a Field of this {@code BitString} and a Field of the specified
+     * Shifts right a Field of this {@code BitString} into a Field of the specified
      * bit string (other) by the specified number of bits (distance).
      * 
      * If distance is negative (including Integer.MIN_VALUE), a
@@ -7112,9 +7399,23 @@ public abstract class BitString implements Cloneable, Serializable  {
         private final int offset;
         private final int length;
         
+        private static void checkArgs(int offset, int length) {
+            if (offset < 0) throw new IllegalArgumentException("offset is negative; offset=" + offset);
+            if (length < 0) throw new IllegalArgumentException("length is negative; length=" + length);
+            final long lastBit = (long) offset + length;
+            if (lastBit > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("offset(" + offset + ") + length(" + length + ") ="
+                                     + lastBit + " which exceeds max length of " + Integer.MAX_VALUE);
+            }
+        }
+        
         public Field(int offset, int length) {
-            if (offset < 0) throw new IllegalArgumentException("offset is negative; offset="+offset);
-            if (length < 0) throw new IllegalArgumentException("length is negative; length="+length);
+            checkArgs(offset, length);
+//            if (offset < 0) throw new IllegalArgumentException("offset is negative; offset="+offset);
+//            if (length < 0) throw new IllegalArgumentException("length is negative; length="+length);
+//            if ((long)offset + length > Integer.MAX_VALUE) {
+//                throw new IllegalArgumentException("offset + length exceeds max length of " + Integer.MAX_VALUE);
+//            }
             this.offset = offset;
             this.length = length;
         }
@@ -7148,12 +7449,12 @@ public abstract class BitString implements Cloneable, Serializable  {
             return new Field(offset, this.length); 
         }
         
-        public static Field indexRange(int fromIndex, int toIndex) {
-            if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex is negative; index="+fromIndex);
-            if (toIndex < 0) throw new IndexOutOfBoundsException("toIndex is negative; index="+toIndex);
-            if (fromIndex > toIndex) throw new IndexOutOfBoundsException("fromIndex > toIndex; from="+fromIndex+", to="+toIndex);
-            return new Field(fromIndex, toIndex-fromIndex);
-        }
+//        public static Field indexRange(int fromIndex, int toIndex) {
+//            if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex is negative; index="+fromIndex);
+//            if (toIndex < 0) throw new IndexOutOfBoundsException("toIndex is negative; index="+toIndex);
+//            if (fromIndex > toIndex) throw new IndexOutOfBoundsException("fromIndex > toIndex; from="+fromIndex+", to="+toIndex);
+//            return new Field(fromIndex, toIndex-fromIndex);
+//        }
         
         @Override
         public String toString() {
@@ -7645,15 +7946,21 @@ public abstract class BitString implements Cloneable, Serializable  {
         
     }
     
-    private static class Constant extends BitString {
+    /**
+     * An immutable BitString that repeats a specific pattern of bits. Any attempt
+     * to modify a Pattern throws an UnsupportedOperationException. The length of a
+     * Pattern is Integer.MAX_VALUE, but the actual space occupied by the Pattern is
+     * just the length of the specific pattern of bits.
+     */
+    private static class Pattern extends BitString {
         
         private static final long serialVersionUID = -6897302428744057266L;
         
-        private long constant;
+        private long pattern;
         
-        private Constant(long constant) {
+        private Pattern(long pattern) {
             super(Integer.MAX_VALUE);
-            this.constant = constant;
+            this.pattern = pattern;
         }
         
         @Override
@@ -7662,8 +7969,8 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         @Override
-        public Constant clone() {
-            return (Constant) super.clone();
+        public Pattern clone() {
+            return (Pattern) super.clone();
         }
         
         private void writeObject(ObjectOutputStream stream)
@@ -7679,21 +7986,17 @@ public abstract class BitString implements Cloneable, Serializable  {
         @Override
         long getWord(int wordIndex) {
             assert wordIndex >= 0;
-            return constant;
+            return pattern;
         }
         
         private void throwCanNotBeModifiedException() {
-            throw new UnsupportedOperationException("Constant BitStrings cannot be modified");
+            throw new UnsupportedOperationException("BitString Patterns cannot be modified");
         }
         
         @Override
         void putWord(int wordIndex, long word) {
             throwCanNotBeModifiedException();
         }
-        
-//        private String noCapacityMsg() {
-//            return "BitString Constants have no actual capacity";
-//        }
         
         @Override
         void resizeBackingArray(int capacity) {
@@ -7703,19 +8006,16 @@ public abstract class BitString implements Cloneable, Serializable  {
         @Override
         public int capacity() {
             return Integer.MAX_VALUE;
-            //throw new UnsupportedOperationException(noCapacityMsg());
         }
         
         @Override
         public int ensureCapacity(int bitsRequired) {
             return capacity();
-            //throw new UnsupportedOperationException(noCapacityMsg());
         }
         
         @Override
         public int trimToLength() {
             return capacity();
-            //throw new UnsupportedOperationException(noCapacityMsg());
         }
         
         @Override

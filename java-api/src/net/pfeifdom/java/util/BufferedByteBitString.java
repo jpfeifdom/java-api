@@ -71,7 +71,8 @@ public class BufferedByteBitString extends ByteBitString implements BufferedBitS
     }
     
     public BufferedByteBitString(ByteBuffer bb, Mode mode) {
-        super(bb.array(), bb.limit() * Byte.SIZE);
+        //super(bb.array(), bb.limit() * Byte.SIZE);
+        super(bb.array(), bb.limit() << ADDRESS_BITS_PER_BYTE);
         this.buffer = bb;
         //checkNewBitStringLength(bb.array().length * (long)Byte.SIZE);
         if (bb.array().length > MAX_BYTES) throw new IllegalArgumentException("ByteBuffer's array is too large");
@@ -81,10 +82,12 @@ public class BufferedByteBitString extends ByteBitString implements BufferedBitS
         this.expectantLimit = buffer.limit();
     }
     
+    @Override
     public Mode mode() {
         return this.mode;
     }
     
+    @Override
     public void setMode(Mode newMode) {
         if (newMode == mode()) return;
         switch (newMode) {
