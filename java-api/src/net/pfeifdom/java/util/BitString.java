@@ -172,13 +172,13 @@ public abstract class BitString implements Cloneable, Serializable  {
     static final int MASK_INT_BITS = Integer.SIZE - 1;
     static final int MASK_LONG_BITS = Long.SIZE - 1;
     static final int MASK_SHORT_BITS = Short.SIZE - 1;
-    static final int MAX_BYTES = Integer.MAX_VALUE / Byte.SIZE + 1;
-    static final int MAX_CHARS = Integer.MAX_VALUE / Character.SIZE + 1;
-    static final int MAX_DOUBLES = Integer.MAX_VALUE / Double.SIZE + 1;
-    static final int MAX_FLOATS = Integer.MAX_VALUE / Float.SIZE + 1;
-    static final int MAX_INTS = Integer.MAX_VALUE / Integer.SIZE + 1;
-    static final int MAX_LONGS = Integer.MAX_VALUE / Long.SIZE + 1;
-    static final int MAX_SHORTS = Integer.MAX_VALUE / Short.SIZE + 1;
+    static final int MAX_WHOLE_BYTES = Integer.MAX_VALUE >> ADDRESS_BITS_PER_BYTE;
+    static final int MAX_WHOLE_CHARS = Integer.MAX_VALUE >> ADDRESS_BITS_PER_CHAR;
+    static final int MAX_WHOLE_DOUBLES = Integer.MAX_VALUE >> ADDRESS_BITS_PER_DOUBLE;
+    static final int MAX_WHOLE_FLOATS = Integer.MAX_VALUE >> ADDRESS_BITS_PER_FLOAT;
+    static final int MAX_WHOLE_INTS = Integer.MAX_VALUE >> ADDRESS_BITS_PER_INT;
+    static final int MAX_WHOLE_LONGS = Integer.MAX_VALUE >> ADDRESS_BITS_PER_LONG;
+    static final int MAX_WHOLE_SHORTS = Integer.MAX_VALUE >> ADDRESS_BITS_PER_SHORT;
     
     static int byteCount(int bitCount) {
         return (bitCount >> ADDRESS_BITS_PER_BYTE) + Integer.signum(bitCount & MASK_BYTE_BITS);
@@ -246,10 +246,40 @@ public abstract class BitString implements Cloneable, Serializable  {
      */
     public enum UnaryOp {
         /**
-         * 
+         * 0
+         * <pre>
+         *       |in |out|
+         *       |===|===|
+         *       | 0 | 0 |
+         *     p |---|---|
+         *       | 1 | 0 |
+         *       =========
+         * </pre>
          */
         CLEAR   ((arg) -> { return 0L; },   (arg, bitMask) -> { return arg & ~bitMask; }),
+        /**
+         * {@code ~p}
+         * <pre>
+         *       |in |out|
+         *       |===|===|
+         *       | 0 | 1 |
+         *     p |---|---|
+         *       | 1 | 0 |
+         *       =========
+         * </pre>
+         */
         FLIP    ((arg) -> { return ~arg; }, (arg, bitMask) -> { return arg ^  bitMask; }),
+        /**
+         * {@code 1}
+         * <pre>
+         *       |in |out|
+         *       |===|===|
+         *       | 0 | 1 |
+         *     p |---|---|
+         *       | 1 | 1 |
+         *       =========
+         * </pre>
+         */
         SET     ((arg) -> { return -1L; },  (arg, bitMask) -> { return arg |  bitMask; });
         private LongUnaryOperator op;
         private LongBinaryOperator bitOp;
@@ -402,6 +432,7 @@ public abstract class BitString implements Cloneable, Serializable  {
          * {@code p | ~q}
          * <pre>
          *               q
+         *               
          *           | 0 | 1 |
          *        ===|=======|
          *         0 | 1 | 0 |
@@ -415,6 +446,7 @@ public abstract class BitString implements Cloneable, Serializable  {
          * {@code ~(p ^ q})
          * <pre>
          *               q
+         *               
          *           | 0 | 1 |
          *        ===|=======|
          *         0 | 1 | 0 |
@@ -427,12 +459,13 @@ public abstract class BitString implements Cloneable, Serializable  {
         /**
          * {@code p ^ q}
          * <pre>
-         *             value
+         *               q
+         *               
          *           | 0 | 1 |
          *        ===|=======|
-         *   this  0 | 0 | 1 |
-         *    bit ---|-------|
-         *  value  1 | 1 | 0 |
+         *         0 | 0 | 1 |
+         *     p  ---|-------|
+         *         1 | 1 | 0 |
          *        ============
          * </pre>
          */
@@ -443,14 +476,33 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     /**
-     * Operation directions.
+     * Operation directions. Used in: bitwise, shift, rotate, numberOf, and offsetOf
+     * operations.
      */
     public enum Direction {
+        /**
+         * Shift or rotate Left.
+         */
         LEFT        (false),
+        /**
+         * Shift or rotate right.
+         */
         RIGHT       (true),
+        /**
+         * Perform bitwise operation Left-to-Right.
+         */
         LTR         (true),
+        /**
+         * Perform bitwise operation Right-to-Left.
+         */
         RTL         (false),
+        /**
+         * Offset of next bit.
+         */
         NEXT        (true),
+        /**
+         * Offset of previous bit.
+         */
         PREVIOUS    (false);
         private boolean direction;
         private Direction(boolean direction) { this.direction = direction; }
@@ -466,9 +518,21 @@ public abstract class BitString implements Cloneable, Serializable  {
      * Operation positions.
      */
     public enum Position {
+        /**
+         * Offset of first bit.
+         */
         FIRST       (false),
+        /**
+         * Offset of last bit.
+         */
         LAST        (true),
+        /**
+         * Number of leading bits.
+         */
         LEADING     (false),
+        /**
+         * Number of trailing bits.
+         */
         TRAILING    (true);
         private boolean position;
         private Position(boolean position) { this.position = position; }
@@ -559,16 +623,6 @@ public abstract class BitString implements Cloneable, Serializable  {
         return new Field(offset, length);
     }
     
-////    /**
-////     * 
-////     * @param fromIndex
-////     * @param toIndex
-////     * @return
-////     */
-//    public static Field indexField(int fromIndex, int toIndex) {
-//        return Field.indexRange(fromIndex, toIndex);
-//    }
-    
     /**
      * A Field which represents all the bits of a BitString. The offset of this
      * Field is 0 and the length is equal to the target BitString's length.
@@ -605,22 +659,20 @@ public abstract class BitString implements Cloneable, Serializable  {
         return field(position, this.length() - position);
     }
     
-//    public Field to(int toOffset) {
-//        checkThisOffset(toOffset);
-//        return field(0, toOffset + 1);
-//    }
-    
     /**
-     * The number of bits in this bit string
+     * The number of bits in this BitString.
      */
     int stringLength;
     
     /**
      * Incremented any time the length of the bit string is modified
-     * in a way that could invalidate Ranges
+     * in a way that could invalidate Ranges.
      */
     private long modCount = 0L;
     
+    /**
+     * Creates a new empty {@code BitString}.
+     */
     BitString() {
         this(0);
     }
@@ -635,7 +687,7 @@ public abstract class BitString implements Cloneable, Serializable  {
       * @throws IllegalArgumentException if the specified length is negative
       */
     BitString(int length) {
-        checknBits(length);
+        if (length < 0) throw new IllegalArgumentException("BitString length is negative: " + length);
         this.stringLength = length;
     }
     
@@ -645,21 +697,44 @@ public abstract class BitString implements Cloneable, Serializable  {
     
     /**
      * Returns the capacity of this {@code BitString}.
+     * <p>
+     * Note, the capacity of a Range may be different than the capacity of its base
+     * BitString. But in both cases {@code capacity() - length()} equals the number of
+     * unused capacity bits.
      * 
      * @return the capacity of this {@code BitString}
      */
     public abstract int capacity();
     
-    public int ensureCapacity(int capacity) {
-        if (capacity > capacity()) resizeBackingArray(capacity);
+    /**
+     * Makes sure this BitString has the capacity to accommodate the supplied
+     * length. If necessary, this BitString is moved into a new storage area with a
+     * larger capacity.
+     * 
+     * @param length the length that needs to be accommodated
+     * @return the capacity of this BitString after any possible resizing
+     */
+    public int ensureCapacity(int length) {
+        if (length > capacity()) resizeBackingArray(length);
         return capacity();
     }
     
-    public int trimToLength() {
+    /**
+     * Moves, if necessary, this BitString into a smaller storage area with a
+     * capacity that just accommodates the length of this BitString.
+     * 
+     * @return the capacity of this BitString after any possible resizing
+     */
+    public int trimCapacityToLength() {
         resizeBackingArray(length());
         return capacity();
     }
     
+    /**
+     * Returns the length of this BitString.
+     * 
+     * @return the length of this BitString
+     */
     public int length() {
         return this.stringLength;
     }
@@ -668,23 +743,43 @@ public abstract class BitString implements Cloneable, Serializable  {
         return this.stringLength;
     }
     
+    /**
+     * Returns {@code true} if the length of this BitString is zero.
+     * 
+     * @return {@code true} if the length of this BitString is zero
+     */
     public boolean isEmpty() {
-        return length() == 0;
+        return this.stringLength == 0;
     }
     
+    /**
+     * Sets the length of this BitString to the supplied value. The supplied length
+     * can be less than or greater than this BitString's current length but it can
+     * not be negative.
+     * <p>
+     * If the length of this BitString is increased, the additional bits will be
+     * cleared (note, this is not true for buffered BitStrings). Also, if the
+     * increased length exceeds this BitString's capacity, this BitString will be
+     * moved into a new storage area with a larger capacity to accommodate the
+     * increase in length.
+     * <P>
+     * The length of Patterns can not be changed.
+     * 
+     * @param newLength the length of this BitString will be set to this value
+     * @throws IllegalArgumentException      if the supplied length is negative
+     * @throws UnsupportedOperationException if Pattern or if buffered and the new
+     *                                       length requires more capacity
+     */
     public void setLength(int newLength) {
-        if (newLength == this.stringLength) return;
-        if (newLength < 0) throw new IllegalArgumentException("specified length is negative: " + newLength);
         final int oldLength = this.stringLength;
-        ensureCapacity(newLength);
-        this.stringLength = newLength;
+        if (newLength == oldLength) return;
+        if (newLength < 0) throw new IllegalArgumentException("specified length is negative: " + newLength);
+        iSetLength(newLength);
         if (newLength > oldLength) iClear(oldLength, newLength - oldLength);
-        if (newLength < oldLength) incrementModCount(); // do not invalidate Ranges if appending
     }
     
     void iSetLength(int newLength) {
         assert newLength >= 0;
-        if (newLength == this.stringLength) return;
         ensureCapacity(newLength);
         if (newLength < this.stringLength) incrementModCount(); // do not invalidate Ranges if appending
         this.stringLength = newLength;
@@ -693,24 +788,20 @@ public abstract class BitString implements Cloneable, Serializable  {
     // a Range of this BitString has changed its length by the specified delta at the specified bitIndex
     void setRangeLength(int delta, int bitIndex) {
         if (delta == 0) return;
-        final long newLength = length() + delta;
-        assert newLength >= 0;
+        final long newLength = (long) length() + delta;
+        assert newLength >= 0L;
         if (newLength > Integer.MAX_VALUE) {
             throw new IllegalArgumentException(
                     "the specified new length will cause the base BitString length to exceed the maximum size of "
                             + Integer.MAX_VALUE + ": " + "newLength=" + newLength + ", delta=" + delta);
         }
-        if (bitIndex == bitIndex(length())) {
-            setLength((int) newLength);
+        if (bitIndex <= lastBitIndex()) incrementModCount();
+        if (delta > 0) {
+            iSetLength((int) newLength);
+            iShiftRight(delta, ZERO_FILL, bitIndex, length() - bitIndex);
         } else {
-            if (delta > 0) {
-                setLength((int) newLength);
-                iShiftRight(delta, ZERO_FILL, bitIndex, length() - bitIndex);
-            } else {
-                iShiftLeft(delta, ZERO_FILL, bitIndex, length() - bitIndex);
-                setLength((int) newLength);
-            }
-            incrementModCount();
+            iShiftLeft(delta, ZERO_FILL, bitIndex, length() - bitIndex);
+            iSetLength((int) newLength);
         }
     }
     
@@ -738,6 +829,43 @@ public abstract class BitString implements Cloneable, Serializable  {
             throw new InternalError(e);
         }
     }
+    
+    /**
+     * Returns {@code true} if this is a base BitString. In other words, this is not
+     * a Range of a BitString.
+     * 
+     * @return {@code true} if this is a base BitString
+     */
+    public boolean isBase() {
+        return true;
+    }
+    
+    /**
+     * Returns {@code true} if this is a Range of a BItString.
+     * 
+     * @return {@code true} if this is a Range of a BItString
+     */
+    public boolean isRange() {
+        return false;
+    }
+    
+    /**
+     * Returns {@code true} if this is a Pattern.
+     * 
+     * @return {@code true} if this is a Pattern
+     */
+    public boolean isPattern() {
+        return false;
+    }
+    
+    /**
+     * Returns {@code true} if this BitString is bound to a Buffer.
+     * 
+     * @return {@code true} if this BitString is bound to a Buffer
+     */
+    public boolean isBuffered() {
+        return false;
+    }
 
     abstract long getWord(int wordIndex);
     
@@ -760,6 +888,28 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
     }
     
+    /**
+     * Returns the offset of the bit at the specified index.
+     * 
+     * Note, offsets are relative to the beginning of a BitString (or Range),
+     * whereas indexes are relative to the beginning of the storage area.
+     * 
+     * @param bitIndex the index of the bit
+     * @return the offset of the bit
+     */
+    int offset(int bitIndex) {
+        return bitIndex;
+    }
+    
+    /**
+     * Returns the index of the bit at the specified offset.
+     * 
+     * Note, offsets are relative to the beginning of a BitString (or Range),
+     * whereas indexes are relative to the beginning of the storage area.
+     * 
+     * @param offset the offset the bit
+     * @return the index of the bit
+     */
     int bitIndex(int offset) {
         return offset;
     }
@@ -778,6 +928,25 @@ public abstract class BitString implements Cloneable, Serializable  {
     
     private int lastBitIndex(int offset, int length) {
         return firstBitIndex(offset) + (length - 1);
+    }
+    
+    /**
+     * Given a bit index, return index of word containing the bit.
+     */
+    static int wordIndex(int bitIndex) {
+        return bitIndex >> ADDRESS_BITS_PER_WORD;
+    }
+    
+    private int firstWordIndex(int offset) {
+        return wordIndex(firstBitIndex(offset));
+    }
+    
+    private int lastWordIndex() {
+        return wordIndex(lastBitIndex());
+    }
+    
+    private int lastWordIndex(int offset, int length) {
+        return wordIndex(lastBitIndex(offset, length));
     }
     
     private static int wordBitIndex(int bitIndex) {
@@ -810,25 +979,6 @@ public abstract class BitString implements Cloneable, Serializable  {
     
     private int rightMarginSizeOfWordBitIndex(int wordBitIndex) {
         return BITS_PER_WORD - wordBitIndex - 1;
-    }
-    
-    /**
-     * Given a bit index, return index of word containing the bit.
-     */
-    static int wordIndex(int bitIndex) {
-        return bitIndex >> ADDRESS_BITS_PER_WORD;
-    }
-    
-    private int firstWordIndex(int offset) {
-        return wordIndex(firstBitIndex(offset));
-    }
-    
-    private int lastWordIndex() {
-        return wordIndex(lastBitIndex());
-    }
-    
-    private int lastWordIndex(int offset, int length) {
-        return wordIndex(lastBitIndex(offset, length));
     }
     
     private int[] getIterator() {
@@ -1100,18 +1250,18 @@ public abstract class BitString implements Cloneable, Serializable  {
         return longs;
     }
     
-    private static boolean isValidRelativeOffset(int offset, int length) {
+    static boolean isValidRelativeOffset(int offset, int length) {
         return offset == 0 || offset > 0 && offset < length;
     }
     
-    private static void checkRelativeOffset(int offset, int length) {
+    static void checkRelativeOffset(int offset, int length) {
         if (!isValidRelativeOffset(offset, length)) {
             throw new StringIndexOutOfBoundsException(
                     "specified offset is negative, or greater than or equal to the length; offset=" + offset + ", length=" + length);
         }
     }
     
-    private boolean isValidOffset(int offset) {
+    boolean isValidOffset(int offset) {
         return isValidRelativeOffset(offset, this.length());
     }
     
@@ -1129,18 +1279,18 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
     }
     
-    private boolean isValidPosition(int position) {
+    boolean isValidPosition(int position) {
         return position >= 0 && position <= this.length();
     }
     
-    private void checkThisPosition(int position) {
+    void checkThisPosition(int position) {
         if (!isValidPosition(position)) {
             throw new StringIndexOutOfBoundsException(
                     "specified position is invalid for this BitString; position=" + position + ", length=" + length());
         }
     }
     
-    private boolean isValidLength(int offset, int length) {
+    boolean isValidLength(int offset, int length) {
         assert offset >= 0;
         return length >= 0 && length <= (this.length() - offset);
     }
@@ -1158,17 +1308,11 @@ public abstract class BitString implements Cloneable, Serializable  {
                             + " specified BitString's offset=" + offset + " length=" + this.length());
     }
     
-    static void checknBits(int nBits) {
-        if (nBits < 0) {
-            throw new IllegalArgumentException("argument is negative: " + nBits);
-        }
-    }
-    
-    private boolean spaceIsAvailable(int availableSpace, long requiredSpace) {
+    boolean spaceIsAvailable(int availableSpace, long requiredSpace) {
         return availableSpace >= requiredSpace;
     }
     
-    private void checkAvailableSpace(int offset, int availableSpace, int requiredSpace) {
+    void checkAvailableSpace(int offset, int availableSpace, int requiredSpace) {
         if (!(spaceIsAvailable(availableSpace, requiredSpace))) {
             throw new UnsupportedOperationException("not enough space starting at offset " + offset
                     + " to perform the operation"
@@ -1177,7 +1321,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
     }
     
-    private void checkAvailableSpace(int offset, int availableSpace, long requiredSpace, int count) {
+    void checkAvailableSpace(int offset, int availableSpace, long requiredSpace, int count) {
         if (!(spaceIsAvailable(availableSpace, requiredSpace))) {
             throw new UnsupportedOperationException("not enough space starting at offset " + offset
                     + " to perform the operation"
@@ -1187,8 +1331,12 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
     }
     
+    boolean isValidBaseLengthIncrease(long increase) {
+        return baseLength() + increase <= Integer.MAX_VALUE;
+    }
+    
     void checkBaseLengthIncrease(long increase) {
-        if (baseLength() + increase > Integer.MAX_VALUE) {
+        if (!isValidBaseLengthIncrease(increase)) {
             throw new UnsupportedOperationException(
                     "the operation would result in the length of the base BitString exceeding the maximum of "
                             + Integer.MAX_VALUE + ": base BitString length=" + baseLength() + ": increase=" + increase);
@@ -1196,50 +1344,61 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     void iAppend(BitString that, int thatOffset, int thatLength) {
+        assert isBase();
         assert that.isValidOffset(thatOffset);
         assert that.isValidLength(thatOffset, thatLength);
+        assert isValidBaseLengthIncrease(thatLength);
+        if (thatLength == 0) return;
         final int thisLength = this.length();
         final int newLength = thisLength + thatLength;
-        ensureCapacity(newLength);
-        setLength(newLength);
+        iSetLength(newLength);
         iCopy(thisLength, thatLength, that, thatOffset);
     }
     
-    void iDelete(int bitIndex, int length) {
-        assert isValidOffset(bitIndex);
-        assert isValidLength(bitIndex, length);
+    void iDelete(int firstBitIndex, int length) {
+        final int offset = offset(firstBitIndex);
+        assert isBase();
+        assert isValidOffset(offset);
+        assert isValidLength(offset, length);
         if (length > 0) {
-            iShiftLeft(length, ZERO_FILL, bitIndex, length() - bitIndex);
-            setLength(length() - length);
+            iShiftLeft(length, ZERO_FILL, offset, length() - offset);
+            iSetLength(length() - length);
         }
     }
     
-    void iInsert(int position, BitString that, int thatOffset, int thatLength) {
+    /* Insert before bitIndex */
+    void iInsert(int bitIndex, BitString that, int thatOffset, int thatLength) {
+        final int position = offset(bitIndex);
+        assert isBase();
         assert this.isValidPosition(position);
         assert that.isValidOffset(thatOffset);
         assert that.isValidLength(thatOffset, thatLength);
+        assert isValidBaseLengthIncrease(thatLength);
         if (thatLength == 0) return;
         if (position == this.length()) {
             iAppend(that, thatOffset, thatLength);
             return;
         }
-        ensureCapacity(this.length() + thatLength);
-        setLength(this.length() + thatLength);
+        iSetLength(this.length() + thatLength);
         iShiftRight(thatLength, ZERO_FILL, position, this.length() - position);
         iCopy(position, thatLength, that, thatOffset);
     }
     
-    void iReplace(int thisBitIndex, int thisLength, BitString that, int thatOffset, int thatLength) {
-        assert this.isValidOffset(thisBitIndex);
-        assert this.isValidLength(thisBitIndex, thisLength);
+    void iReplace(int thisFirstBitIndex, int thisLength, BitString that, int thatOffset, int thatLength) {
+        final int thisOffset = offset(thisFirstBitIndex);
+        assert isBase();
+        assert this.isValidOffset(thisOffset);
+        assert this.isValidLength(thisOffset, thisLength);
         assert that.isValidOffset(thatOffset);
         assert that.isValidLength(thatOffset, thatLength);
-        final int newLength = this.length() - thisLength + thatLength;
-        ensureCapacity(newLength);
-        if (newLength > length()) setLength(newLength);
-        iShiftRight(thatLength - thisLength, ZERO_FILL, thisBitIndex, this.length() - thisBitIndex);
-        if (newLength < length()) setLength(newLength);
-        iCopy(thisBitIndex, thatLength, that, thatOffset);
+        final int lengthDelta = thatLength - thisLength;
+        assert isValidBaseLengthIncrease(lengthDelta);
+        final int newLength = this.length() + lengthDelta;
+        if (newLength > length()) iSetLength(newLength);
+        // the following shiftRight will perform a shiftLeft if lengthDelta < 0
+        iShiftRight(lengthDelta, ZERO_FILL, thisOffset, this.length() - thisOffset);
+        if (newLength < length()) iSetLength(newLength);
+        iCopy(thisOffset, thatLength, that, thatOffset);
     }
     
     void iClear(int offset, int length) {
@@ -2117,7 +2276,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (length == 0) return new byte[0];
         final byte[] bytes = new byte[byteCount(length)];
         iLoadPrimitiveArray(offset, length, Byte.SIZE,
-                (index, word) -> { bytes[index] = (byte)word; });
+                (index, word) -> { bytes[index] = (byte) word; });
         return bytes;
     }
     
@@ -2127,7 +2286,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (length == 0) return new char[0];
         final char[] chars = new char[charCount(length)];
         iLoadPrimitiveArray(offset, length, Character.SIZE,
-                (index, word) -> { chars[index] = (char)word; });
+                (index, word) -> { chars[index] = (char) word; });
         return chars;
     }
     
@@ -2147,7 +2306,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (length == 0) return new float[0];
         final float[] floats = new float[floatCount(length)];
         iLoadPrimitiveArray(offset, length, Integer.SIZE,
-                (index, word) -> { floats[index] = Float.intBitsToFloat((int)word); });
+                (index, word) -> { floats[index] = Float.intBitsToFloat((int) word); });
         return floats;
     }
     
@@ -2157,7 +2316,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (length == 0) return new int[0];
         final int[] ints = new int[intCount(length)];
         iLoadPrimitiveArray(offset, length, Integer.SIZE,
-                (index, word) -> { ints[index] = (int)word; });
+                (index, word) -> { ints[index] = (int) word; });
         return ints;
     }
     
@@ -2177,7 +2336,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         if (length == 0) return new short[0];
         final short[] shorts = new short[shortCount(length)];
         iLoadPrimitiveArray(offset, length, Short.SIZE,
-                (index, word) -> { shorts[index] = (short)word; });
+                (index, word) -> { shorts[index] = (short) word; });
         return shorts;
     }
     
@@ -7046,7 +7205,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     public BitString range(int offset, int length) {
         checkThisOffset(offset);
         checkThisLength(offset, length);
-        return new Range(this, this, firstBitIndex(offset), length);
+        return new Range(this, this, offset, length);
     }
     
     public BitString range(Field field) {
@@ -7365,27 +7524,9 @@ public abstract class BitString implements Cloneable, Serializable  {
         return octalString.toString();
     }
 
-    /**
-     * return the hash code value for this bit String}
-     *
-     * The hash code depends only on which bits are set within this
-     * {@code BitString}.
-     *
-     * <p>The hash code is defined to be the result of the following
-     * calculation:
-     *  <pre> {@code
-     * public int hashCode() {
-     *     long h = 1234;
-     *     long[] words = toLongArray();
-     *     for (int i = words.length; --i >= 0; )
-     *         h ^= words[i] * (i + 1);
-     *     return (int)((h >> 32) ^ h);
-     * }}</pre>
-     * Note that the hash code changes if the set of bits is altered.
-     */
     @Override
     public int hashCode() {
-        long hashcode = 1234;
+        long hashcode = 1234L;
         final int[] iterator = getIterator();
         while (hasNextIteratorWord(iterator)) {
             final long word = getNextIteratorWord(iterator);
@@ -7411,11 +7552,6 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         public Field(int offset, int length) {
             checkArgs(offset, length);
-//            if (offset < 0) throw new IllegalArgumentException("offset is negative; offset="+offset);
-//            if (length < 0) throw new IllegalArgumentException("length is negative; length="+length);
-//            if ((long)offset + length > Integer.MAX_VALUE) {
-//                throw new IllegalArgumentException("offset + length exceeds max length of " + Integer.MAX_VALUE);
-//            }
             this.offset = offset;
             this.length = length;
         }
@@ -7449,13 +7585,6 @@ public abstract class BitString implements Cloneable, Serializable  {
             return new Field(offset, this.length); 
         }
         
-//        public static Field indexRange(int fromIndex, int toIndex) {
-//            if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex is negative; index="+fromIndex);
-//            if (toIndex < 0) throw new IndexOutOfBoundsException("toIndex is negative; index="+toIndex);
-//            if (fromIndex > toIndex) throw new IndexOutOfBoundsException("fromIndex > toIndex; from="+fromIndex+", to="+toIndex);
-//            return new Field(fromIndex, toIndex-fromIndex);
-//        }
-        
         @Override
         public String toString() {
             return offset() + "," + length();
@@ -7472,7 +7601,6 @@ public abstract class BitString implements Cloneable, Serializable  {
             if (obj == null) return false;
             if (getClass() != obj.getClass()) return false;
             Field other = (Field) obj;
-            //return length == other.length && offset == other.offset;
             return this.offset() == other.offset() && this.length() == other.length();
         }
 
@@ -7513,13 +7641,6 @@ public abstract class BitString implements Cloneable, Serializable  {
                 //if (getClass() != obj.getClass()) return false;
                 return true;
             }
-            
-//            @Override
-//            public boolean equals(Object obj) {
-//                if (!(obj instanceof Field.All)) return false;
-//                return super.equals(obj);
-//            }
-            
             
         }
         
@@ -7973,6 +8094,11 @@ public abstract class BitString implements Cloneable, Serializable  {
             return (Pattern) super.clone();
         }
         
+        @Override
+        public boolean isPattern() {
+            return true;
+        }
+        
         private void writeObject(ObjectOutputStream stream)
             throws IOException {
             throw new java.io.InvalidObjectException("not serializable");
@@ -8014,7 +8140,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         @Override
-        public int trimToLength() {
+        public int trimCapacityToLength() {
             return capacity();
         }
         
@@ -8036,14 +8162,14 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         private final BitString base;
         private final BitString parent;
-        private final int firstBitIndex;
+        private final int parentOffset;
         private long expectantModCount;
         
-        private Range(BitString base, BitString parent, int firstBitIndex, int length) {
+        private Range(BitString base, BitString parent, int parentOffset, int length) {
             super(length);
             this.base = base;
             this.parent = parent;
-            this.firstBitIndex = firstBitIndex;
+            this.parentOffset = parentOffset;
             this.expectantModCount = modCount();
         }
         
@@ -8056,6 +8182,26 @@ public abstract class BitString implements Cloneable, Serializable  {
         public Range clone() {
             checkForModificationException();
             return (Range)super.clone();
+        }
+        
+        @Override
+        public boolean isBase() {
+            return false;
+        }
+        
+        @Override
+        public boolean isRange() {
+            return true;
+        }
+        
+        @Override
+        public boolean isPattern() {
+            return base.isPattern();
+        }
+        
+        @Override
+        public boolean isBuffered() {
+            return base.isBuffered();
         }
         
         private void writeObject(ObjectOutputStream stream)
@@ -8094,18 +8240,18 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         @Override
-        public int ensureCapacity(int capacity) {
+        public int ensureCapacity(int length) {
             checkForModificationException();
-            long baseCapacity = capacity - this.stringLength + base.length();
+            long baseCapacity = (long) length - this.stringLength + base.length();
             if (baseCapacity > Integer.MAX_VALUE) baseCapacity = Integer.MAX_VALUE;
             base.ensureCapacity((int)baseCapacity);
             return capacity();
         }
         
         @Override
-        public int trimToLength() {
+        public int trimCapacityToLength() {
             checkForModificationException();
-            return base.trimToLength();
+            return base.trimCapacityToLength();
         }
         
         @Override
@@ -8122,7 +8268,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         @Override
         public void setLength(int newLength) {
             checkForModificationException();
-            if (newLength < 0) throw new IllegalArgumentException("specified length is negative: "+newLength);
+            if (newLength < 0) throw new IllegalArgumentException("specified length is negative: " + newLength);
             final int lengthDelta = newLength - length();
             int bitIndex = lastBitIndex() + 1;
             if (lengthDelta < 0) bitIndex += lengthDelta;
@@ -8151,9 +8297,17 @@ public abstract class BitString implements Cloneable, Serializable  {
             }
         }
         
+        
+        @Override
+        int offset(int bitIndex) {
+            //return bitIndex - this.firstBitIndex;
+            return bitIndex - parent.bitIndex(this.parentOffset);
+        }
+        
         @Override
         int bitIndex(int offset) {
-            return this.firstBitIndex + offset;
+            //return this.firstBitIndex + offset;
+            return parent.bitIndex(this.parentOffset) + offset;
         }
         
         @Override
@@ -8166,37 +8320,42 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         @Override
-        void iDelete(int bitIndex, int length) {
+        void iDelete(int firstBitIndex, int length) {
             checkForModificationException();
+            assert isValidOffset(offset(firstBitIndex));
+            assert isValidLength(offset(firstBitIndex), length);
             if (length > 0) {
-                parent.iDelete(bitIndex, length);
+                parent.iDelete(firstBitIndex, length);
                 updateExpectantModCountAndLength(-length);
             }
         }
         
         @Override
-        void iInsert(int position, BitString that, int thatOffset, int thatLength) {
+        void iInsert(int bitIndex, BitString that, int thatOffset, int thatLength) {
             checkForModificationException();
+            assert this.isValidPosition(offset(bitIndex));
             assert that.isValidOffset(thatOffset);
             assert that.isValidLength(thatOffset, thatLength);
             if (thatLength == 0) return;
-            parent.iInsert(position, that, thatOffset, thatLength);
+            parent.iInsert(bitIndex, that, thatOffset, thatLength);
             updateExpectantModCountAndLength(thatLength);
         }
         
         @Override
-        void iReplace(int thisBitIndex, int thisLength, BitString that, int thatOffset, int thatLength) {
+        void iReplace(int thisFirstBitIndex, int thisLength, BitString that, int thatOffset, int thatLength) {
             checkForModificationException();
+            assert this.isValidOffset(offset(thisFirstBitIndex));
+            assert this.isValidLength(offset(thisFirstBitIndex), thisLength);
             assert that.isValidOffset(thatOffset);
             assert that.isValidLength(thatOffset, thatLength);
-            parent.iReplace(thisBitIndex, thisLength, that, thatOffset, thatLength);
-            updateExpectantModCountAndLength(thatLength-thisLength);
+            parent.iReplace(thisFirstBitIndex, thisLength, that, thatOffset, thatLength);
+            updateExpectantModCountAndLength(thatLength - thisLength);
         }
         
         @Override
         public BitString append(BitString that) {
             checkBaseLengthIncrease(that.length());
-            iInsert(lastBitIndex()+1, that, 0, that.length());
+            iInsert(lastBitIndex() + 1, that, 0, that.length());
             return this;
         }
         
@@ -8205,7 +8364,7 @@ public abstract class BitString implements Cloneable, Serializable  {
             that.checkArgOffset(thatOffset);
             that.checkArgLength(thatOffset, thatLength);
             checkBaseLengthIncrease(thatLength);
-            iInsert(lastBitIndex()+1, that, thatOffset, thatLength);
+            iInsert(lastBitIndex() + 1, that, thatOffset, thatLength);
             return this;
         }
         
@@ -8214,7 +8373,7 @@ public abstract class BitString implements Cloneable, Serializable  {
             checkForModificationException();
             checkThisOffset(offset);
             checkThisLength(offset, length);
-            return new Range(base, this, firstBitIndex(offset), length);
+            return new Range(base, this, offset, length);
         }
         
     }

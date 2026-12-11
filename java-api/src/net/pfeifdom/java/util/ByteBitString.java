@@ -59,7 +59,7 @@ public class ByteBitString extends BitString {
     private static final long serialVersionUID = -721880741388640972L;
     
     /**
-     * The internal field corresponding to the serialField "bits".
+     * The storage area to contain the bits.
      */
     private byte[] backingArray;
 
@@ -120,19 +120,19 @@ public class ByteBitString extends BitString {
     }
 
     private void initBackingArray(int capacity) {
-        this.backingArray = new byte[byteIndex(capacity-1) + 1];
+        this.backingArray = new byte[byteCount(capacity)];
     }
     
     @Override
-    void resizeBackingArray(int capacity) {
-        final int newArrayLength = byteIndex(capacity-1) + 1;
+    void resizeBackingArray(int length) {
+        final int newArrayLength = byteCount(length);
         if (newArrayLength == backingArray.length) return;
         backingArray = Arrays.copyOf(backingArray, newArrayLength);
     }
     
     @Override
     public int capacity() {
-        return backingArray.length >= MAX_BYTES
+        return backingArray.length > MAX_WHOLE_BYTES
                 ? Integer.MAX_VALUE
                 : backingArray.length * Byte.SIZE;
     }
@@ -214,8 +214,8 @@ public class ByteBitString extends BitString {
      */
     public static ByteBitString valueOf(byte[] bytes) {
         //checkNewBitStringLength(bytes.length * (long)Byte.SIZE);
-        if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("byte array is too large");
-        final int length = (bytes.length == MAX_BYTES) ? Integer.MAX_VALUE : bytes.length * Byte.SIZE;
+        if (bytes.length > MAX_WHOLE_BYTES) throw new IllegalArgumentException("byte array is too large");
+        final int length = bytes.length * Byte.SIZE;
         return new ByteBitString(Arrays.copyOf(bytes, bytes.length), length);
     }
     
@@ -239,8 +239,8 @@ public class ByteBitString extends BitString {
      */
     public static ByteBitString valueOf(char[] chars) {
         //checkNewBitStringLength(chars.length * (long)Character.SIZE);
-        if (chars.length > MAX_CHARS) throw new IllegalArgumentException("char array is too large");
-        final int length = (chars.length == MAX_CHARS) ? Integer.MAX_VALUE : chars.length * Character.SIZE;
+        if (chars.length > MAX_WHOLE_CHARS) throw new IllegalArgumentException("char array is too large");
+        final int length = chars.length * Character.SIZE;
         return new ByteBitString(unpackChars(chars), length);
     }
     
@@ -265,8 +265,8 @@ public class ByteBitString extends BitString {
      */
     public static ByteBitString valueOf(double[] doubles) {
         //checkNewBitStringLength(doubles.length * (long)Double.SIZE);
-        if (doubles.length > MAX_DOUBLES) throw new IllegalArgumentException("double array is too large");
-        final int length = (doubles.length == MAX_DOUBLES) ? Integer.MAX_VALUE : doubles.length * Double.SIZE;
+        if (doubles.length > MAX_WHOLE_DOUBLES) throw new IllegalArgumentException("double array is too large");
+        final int length = doubles.length * Double.SIZE;
         return new ByteBitString(unpackDoubles(doubles), length);
     }
     
@@ -291,8 +291,8 @@ public class ByteBitString extends BitString {
      */
     public static ByteBitString valueOf(float[] floats) {
         //checkNewBitStringLength(floats.length * (long)Float.SIZE);
-        if (floats.length > MAX_FLOATS) throw new IllegalArgumentException("float array is too large");
-        final int length = (floats.length == MAX_FLOATS) ? Integer.MAX_VALUE : floats.length * Float.SIZE;
+        if (floats.length > MAX_WHOLE_FLOATS) throw new IllegalArgumentException("float array is too large");
+        final int length = floats.length * Float.SIZE;
         return new ByteBitString(unpackFloats(floats), length);
     }
     
@@ -315,8 +315,8 @@ public class ByteBitString extends BitString {
      */
     public static ByteBitString valueOf(int[] ints) {
         //checkNewBitStringLength(ints.length * (long)Integer.SIZE);
-        if (ints.length > MAX_INTS) throw new IllegalArgumentException("int array is too large");
-        final int length = (ints.length == MAX_INTS) ? Integer.MAX_VALUE : ints.length * Integer.SIZE;
+        if (ints.length > MAX_WHOLE_INTS) throw new IllegalArgumentException("int array is too large");
+        final int length = ints.length * Integer.SIZE;
         return new ByteBitString(unpackInts(ints), length);
     }
     
@@ -340,8 +340,8 @@ public class ByteBitString extends BitString {
      */
     public static ByteBitString valueOf(long[] longs) {
         //checkNewBitStringLength(longs.length * (long)Long.SIZE);
-        if (longs.length > MAX_LONGS) throw new IllegalArgumentException("long array is too large");
-        final int length = (longs.length == MAX_LONGS) ? Integer.MAX_VALUE : longs.length * Long.SIZE;
+        if (longs.length > MAX_WHOLE_LONGS) throw new IllegalArgumentException("long array is too large");
+        final int length = longs.length * Long.SIZE;
         return new ByteBitString(unpackLongs(longs), length);
     }
     
@@ -366,8 +366,8 @@ public class ByteBitString extends BitString {
      */
     public static ByteBitString valueOf(short[] shorts) {
         //checkNewBitStringLength(shorts.length * (long)Short.SIZE);
-        if (shorts.length > MAX_SHORTS) throw new IllegalArgumentException("short array is too large");
-        final int length = (shorts.length == MAX_SHORTS) ? Integer.MAX_VALUE : shorts.length * Short.SIZE;
+        if (shorts.length > MAX_WHOLE_SHORTS) throw new IllegalArgumentException("short array is too large");
+        final int length = shorts.length * Short.SIZE;
         return new ByteBitString(unpackShorts(shorts), length);
     }
     
@@ -417,10 +417,10 @@ public class ByteBitString extends BitString {
     public static ByteBitString valueOf(LongBuffer lb) {
         lb = lb.slice();
         //checkNewBitStringLength(lb.remaining() * (long)Long.SIZE);
-        if (lb.remaining() > MAX_LONGS) throw new IllegalArgumentException("LongBuffer array is too large");
+        if (lb.remaining() > MAX_WHOLE_LONGS) throw new IllegalArgumentException("LongBuffer array is too large");
         long[] longs = new long[lb.remaining()];
         lb.get(longs);
-        final int length = (longs.length == MAX_LONGS) ? Integer.MAX_VALUE : longs.length * Long.SIZE;
+        final int length = longs.length * Long.SIZE;
         return new ByteBitString(unpackLongs(longs), length);
     }
 
@@ -445,10 +445,10 @@ public class ByteBitString extends BitString {
     public static ByteBitString valueOf(ByteBuffer bb) {
         bb = bb.slice();
         //checkNewBitStringLength(bb.remaining() * (long)Byte.SIZE);
-        if (bb.remaining() > MAX_BYTES) throw new IllegalArgumentException("ByteBuffer array is too large");
+        if (bb.remaining() > MAX_WHOLE_BYTES) throw new IllegalArgumentException("ByteBuffer array is too large");
         byte[] bytes = new byte[bb.remaining()];
         bb.get(bytes);
-        final int length = (bytes.length == MAX_BYTES) ? Integer.MAX_VALUE : bytes.length * Byte.SIZE;
+        final int length = bytes.length * Byte.SIZE;
         return new ByteBitString(bytes, length);
     }
     

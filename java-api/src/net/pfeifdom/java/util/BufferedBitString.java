@@ -64,6 +64,14 @@ public interface BufferedBitString {
     
     public BufferedBitString clone();
     
+    public boolean isBase();
+    
+    public boolean isRange();
+    
+    public boolean isPattern();
+    
+    public boolean isBuffered();
+    
     public Buffer buffer();
     
     public int limit();
@@ -74,7 +82,7 @@ public interface BufferedBitString {
     
     public int ensureCapacity(int capacity);
     
-    public int trimToLength();
+    public int trimCapacityToLength();
     
     public int length();
     

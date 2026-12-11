@@ -41,11 +41,26 @@ package net.pfeifdom.java.util;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.nio.BufferOverflowException;
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 
 /**
- * Creates a ByteBitString that is bound to a ByteBuffer.
- * This ByteBitString and the ByteBuffer share the same backing array of bytes.
+ * A ByteBitString that is bound to a ByteBuffer.
+ * This BufferedByteBitString and the bound ByteBuffer share the same backing array of bytes.
+ * Changes made to this BufferedByteBitString are visible in the ByteBuffer, and vice versa.
+ * <p>
+ * <strong> Different Behavior:</strong>
+ * The {@code setLength()} method is not destructive. Normally, the {@code setLength()} method
+ * clears the additional bits if the BitString's length is increased; the {@code setLength()} method
+ * for a BufferedBitString does not clear any bits.
+ *  
+ * Any attempt to read or write beyond the Buffer's limit, will result in a thrown
+ * BufferUnderflowException or BufferOverflowException respectively.
+ * 
+ * A BufferedBitString can either be in ABSOLUTE mode or RELATIVE mode. In ABSOLUTE mode,
+ * offsets are relative to the beginning of the Buffer, whereas in RELATIVE mode, offsets
+ * are relative to the Buffer's position.
  * 
  * @author James Pfeifer
  * @since 1.1
@@ -59,27 +74,51 @@ public class BufferedByteBitString extends ByteBitString implements BufferedBitS
      */
     private static final long serialVersionUID = -4473224767145978262L;
     
+    private static final int ADDRESS_BITS = ADDRESS_BITS_PER_BYTE;
+    
     private final ByteBuffer buffer;
     
     private Mode mode;
     
-    private int expectantPosition;
-    private int expectantLimit;
-    
+    /**
+     * Creates a new BufferedByteBitString from the specified ByteBuffer. The
+     * specified ByteBuffer must be backed by an Array. Also, the ByteBuffer's array
+     * length can not exceed {@code Integer.MAX_VALUE / Byte.SIZE}.
+     * <p>
+     * The length of the new BitString will initially be set to the buffer's limit
+     * (in bits). The mode of the new BitString will be ABSOLUTE.
+     * 
+     * @param bb the ByteBuffer
+     * @throws IllegalArgumentException if the buffer's array is too large
+     */
     public BufferedByteBitString(ByteBuffer bb) {
         this(bb, Mode.ABSOLUTE);
     }
     
+    /**
+     * Creates a new BufferedByteBitString, with the specified mode, from the
+     * specified ByteBuffer. The specified ByteBuffer must be backed by an Array.
+     * Also, the ByteBuffer's array length can not exceed
+     * {@code Integer.MAX_VALUE / Byte.SIZE}.
+     * <p>
+     * If ABSOLUTE mode is specified, the length of the new BitString will initially
+     * be set to the buffer's limit (in bits); otherwise, the length of the new
+     * BitString will be set to the distance (in bits) between the buffer's current
+     * position and the buffer's limit.
+     * 
+     * @param bb   the ByteBuffer
+     * @param mode ABSOLUTE or RELATIVE
+     * @throws IllegalArgumentException if the buffer's array is too large
+     */
     public BufferedByteBitString(ByteBuffer bb, Mode mode) {
-        //super(bb.array(), bb.limit() * Byte.SIZE);
-        super(bb.array(), bb.limit() << ADDRESS_BITS_PER_BYTE);
+        super(bb.array(), mode == Mode.ABSOLUTE
+                            ? bb.limit() << ADDRESS_BITS
+                            : bb.remaining() << ADDRESS_BITS);
         this.buffer = bb;
-        //checkNewBitStringLength(bb.array().length * (long)Byte.SIZE);
-        if (bb.array().length > MAX_BYTES) throw new IllegalArgumentException("ByteBuffer's array is too large");
-        //if (bb.array().length == MAX_BYTES) stringLength = Integer.MAX_VALUE;
         this.mode = mode;
-        this.expectantPosition = buffer.position();
-        this.expectantLimit = buffer.limit();
+        if (bb.array().length > MAX_WHOLE_BYTES) {
+            throw new IllegalArgumentException("ByteBuffer's array is too large");
+        }
     }
     
     @Override
@@ -89,34 +128,28 @@ public class BufferedByteBitString extends ByteBitString implements BufferedBitS
     
     @Override
     public void setMode(Mode newMode) {
-        if (newMode == mode()) return;
-        switch (newMode) {
-        case ABSOLUTE:
-            //stringLength = (buffer.arrayOffset() + buffer.limit()) * Byte.SIZE;
-            stringLength = absPosition();
-            break;
-        case RELATIVE:
-            break;
-        default:
-            throw new InternalError("unhandled BufferedBitString.Mode: " + newMode.toString());
-        }
         this.mode = newMode;
-        incrementModCount();
-    }
+     }
     
     @Override
     void resizeBackingArray(int capacity) {
-        final int newLength = byteIndex(capacity-1) + 1;
-        final int currentLength = byteIndex(capacity()-1) + 1;
-        if (newLength == currentLength) return;
+        if (capacity == capacity()) return;
         throw new UnsupportedOperationException("The capacity of Buffered BitStrings cannot be changed");
     }
     
     @Override
     public BufferedByteBitString clone() {
-        //return (BufferedByteBitString) super.clone();
         return new BufferedByteBitString(buffer);
-        //throw new CloneNotSupportedException();
+    }
+    
+    /**
+     * Returns {@code true}.
+     * 
+     * @return {@code true}
+     */
+    @Override
+    public boolean isBuffered() {
+        return true;
     }
     
     private void writeObject(ObjectOutputStream stream)
@@ -129,53 +162,66 @@ public class BufferedByteBitString extends ByteBitString implements BufferedBitS
         throw new java.io.InvalidObjectException("not serializable");
     }
     
+    /**
+     * Returns the buffer bound to this BitString.
+     * 
+     * @return the buffer bound to this BitString
+     */
     @Override
     public ByteBuffer buffer() {
         return buffer;
     }
     
-    @Override
-    public int limit() {
-        return buffer.limit();
+    private int bufferArrayOffset() {
+        return buffer.arrayOffset() << ADDRESS_BITS;
     }
     
-    private void setLimit(int length) {
-        buffer.limit(byteIndex(length - 1) + 1);
-    }
-    
-    private int absPosition() {
-        return (buffer.arrayOffset() + buffer.position()) * Byte.SIZE;
-    }
-    
-    private void checkForBufferMods() {
-        if (buffer.position() != this.expectantPosition || buffer.limit() != this.expectantLimit) incrementModCount();
-        this.expectantPosition = buffer.position();
-        this.expectantLimit = buffer.limit();
+    /**
+     * Returns the buffer's position in bits.
+     * 
+     * @return the buffer's position in bits
+     */
+    public int bufferPosition() {
+        return buffer.position() << ADDRESS_BITS;
     }
     
     @Override
     public int position() {
-        if (mode == Mode.ABSOLUTE) {
-            final int position = buffer.position() + buffer.arrayOffset();
-            return (position == MAX_BYTES) ? Integer.MAX_VALUE : position * Byte.SIZE;
-        }
-        checkForBufferMods();
-        return 0;
+        if (mode == Mode.ABSOLUTE) return 0;
+        return bufferPosition();
+    }
+    
+    /**
+     * Returns the buffer's remaining size in bits.
+     * 
+     * @return the buffer's remaining size in bits
+     */
+    public int bufferRemaining() {
+        return buffer.remaining() << ADDRESS_BITS;
+    }
+    
+    /**
+     * Returns the buffer's limit in bits.
+     * 
+     * @return the buffer's limit in bits
+     */
+    @Override
+    public int limit() {
+        return buffer.limit() << ADDRESS_BITS;
+    }
+    
+    /**
+     * Returns the buffer's capacity in bits.
+     * 
+     * @return the buffer's capacity in bits
+     */
+    private int bufferCapacity() {
+        return buffer.capacity() << ADDRESS_BITS;
     }
     
     @Override
     public int capacity() {
-        if (mode == Mode.ABSOLUTE) return super.capacity();
-        //return super.capacity() - (buffer.arrayOffset() + buffer.position()) * Byte.SIZE;
-        checkForBufferMods();
-        return super.capacity() - absPosition();
-    }
-    
-    @Override
-    public int length() {
-        if (mode == Mode.ABSOLUTE) return super.length();
-        checkForBufferMods();
-        return (buffer.remaining() == MAX_BYTES) ? Integer.MAX_VALUE : buffer.remaining() * Byte.SIZE;
+        return bufferCapacity() - position();
     }
     
     @Override
@@ -185,34 +231,36 @@ public class BufferedByteBitString extends ByteBitString implements BufferedBitS
     
     @Override
     public void setLength(int newLength) {
-        if (mode == Mode.ABSOLUTE) {
-            super.setLength(newLength);
-        } else {
-            if (newLength == this.length()) return;
-            if (newLength < 0) throw new IllegalArgumentException("specified length is negative: " + newLength);
-            ensureCapacity(newLength);
-            setLimit((newLength == 0) ? 0 : (newLength - 1) / Byte.SIZE + 1);
-            final int oldLength = this.length();
-            if (newLength > oldLength) iClear(oldLength, newLength - oldLength);
-            if (newLength < oldLength) incrementModCount(); // do not invalidate Ranges if appending  
-        }
+        if (newLength == this.length()) return;
+        if (newLength < 0) throw new IllegalArgumentException("specified length is negative: " + newLength);
+        iSetLength(newLength);
     }
     
-//    @Override
-//    void setRangeLength(int lengthDelta, int bitIndex) {
-//        if (mode == Mode.ABSOLUTE) {
-//            super.setRangeLength(lengthDelta, bitIndex);
-//        } else {
-//            setLimit(length() + lengthDelta);
-//        }
-//    }
+    @Override
+    int offset(int bitIndex) {
+        return bitIndex - bitIndex(position(), 0);
+    }
     
     @Override
     int bitIndex(int offset) {
-        if (mode == Mode.ABSOLUTE) return super.bitIndex(offset);
-        //return super.bitIndex((buffer.arrayOffset() + buffer.position()) * Byte.SIZE + offset);
-        checkForBufferMods();
-        return super.bitIndex(absPosition() + offset);
+        if (offset > Integer.MAX_VALUE - position()) throw new BufferOverflowException();
+        return bitIndex(position(), offset);
+    }
+    
+    int bitIndex(int position, int offset) {
+        return super.bitIndex(bufferArrayOffset() + position) + offset;
+    }
+    
+    @Override
+    long getWord(int wordIndex) {
+        if (wordIndex > wordIndex(bitIndex(0, limit()))) throw new BufferUnderflowException();
+        return super.getWord(wordIndex);
+    }
+    
+    @Override
+    void putWord(int wordIndex, long word) {
+        if (wordIndex > wordIndex(bitIndex(0, limit()))) throw new BufferOverflowException();
+        super.putWord(wordIndex, word);
     }
 
 }
