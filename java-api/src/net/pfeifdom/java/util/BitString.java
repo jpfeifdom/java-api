@@ -42,6 +42,7 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
+import java.nio.Buffer;
 import java.util.ConcurrentModificationException;
 import java.util.Objects;
 import java.util.function.Function;
@@ -181,31 +182,31 @@ public abstract class BitString implements Cloneable, Serializable  {
     static final int MAX_WHOLE_SHORTS = Integer.MAX_VALUE >> ADDRESS_BITS_PER_SHORT;
     
     static int byteCount(int bitCount) {
-        return (bitCount >> ADDRESS_BITS_PER_BYTE) + Integer.signum(bitCount & MASK_BYTE_BITS);
+        return (bitCount >> ADDRESS_BITS_PER_BYTE) + (bitCount & MASK_BYTE_BITS) == 0 ? 0 : 1;
     }
     
     static int charCount(int bitCount) {
-        return (bitCount >> ADDRESS_BITS_PER_CHAR) + Integer.signum(bitCount & MASK_CHAR_BITS);
+        return (bitCount >> ADDRESS_BITS_PER_CHAR) + (bitCount & MASK_CHAR_BITS) == 0 ? 0 : 1;
     }
     
     static int doubleCount(int bitCount) {
-        return (bitCount >> ADDRESS_BITS_PER_DOUBLE) + Integer.signum(bitCount & MASK_DOUBLE_BITS);
+        return (bitCount >> ADDRESS_BITS_PER_DOUBLE) + (bitCount & MASK_DOUBLE_BITS) == 0 ? 0 : 1;
     }
     
     static int floatCount(int bitCount) {
-        return (bitCount >> ADDRESS_BITS_PER_FLOAT) + Integer.signum(bitCount & MASK_FLOAT_BITS);
+        return (bitCount >> ADDRESS_BITS_PER_FLOAT) + (bitCount & MASK_FLOAT_BITS) == 0 ? 0 : 1;
     }
     
     static int intCount(int bitCount) {
-        return (bitCount >> ADDRESS_BITS_PER_INT) + Integer.signum(bitCount & MASK_INT_BITS);
+        return (bitCount >> ADDRESS_BITS_PER_INT) + (bitCount & MASK_INT_BITS) == 0 ? 0 : 1;
     }
     
     static int longCount(int bitCount) {
-        return (bitCount >> ADDRESS_BITS_PER_LONG) + Integer.signum(bitCount & MASK_LONG_BITS);
+        return (bitCount >> ADDRESS_BITS_PER_LONG) + (bitCount & MASK_LONG_BITS) == 0 ? 0 : 1;
     }
     
     static int shortCount(int bitCount) {
-        return (bitCount >> ADDRESS_BITS_PER_SHORT) + Integer.signum(bitCount & MASK_SHORT_BITS);
+        return (bitCount >> ADDRESS_BITS_PER_SHORT) + (bitCount & MASK_SHORT_BITS) == 0 ? 0 : 1;
     }
     
     /**
@@ -542,6 +543,53 @@ public abstract class BitString implements Cloneable, Serializable  {
         boolean isTrailing()    { return position; }
     }
     
+    public enum BufferMode { ABSOLUTE, RELATIVE }
+    
+    /**
+     * Returns the buffer bound to this BitString. This method is only applicable
+     * for buffered BitStrings; all other BitStrings throw a
+     * UnsupportedOperationException.
+     * <p>
+     * Invoke the isBuffered method before invoking this method in order to ensure
+     * that this BitString is buffered.
+     * 
+     * @return the buffer bound to this BitString
+     * @throws UnsupportedOperationException if not buffered
+     */
+    public Buffer buffer() {
+        throw new UnsupportedOperationException("BitString is not buffered");
+    }
+    
+    /**
+     * Returns the BufferMode of this BitString. This method is only applicable for
+     * buffered BitStrings; all other BitStrings throw a
+     * UnsupportedOperationException.
+     * <p>
+     * Invoke the isBuffered method before invoking this method in order to ensure
+     * that this BitString is buffered.
+     * 
+     * @return the BufferMode of this BitString
+     * @throws UnsupportedOperationException if not buffered
+     */
+    public BufferMode bufferMode() {
+        throw new UnsupportedOperationException("BitString is not buffered");
+    }
+    
+    /**
+     * Sets the BufferMode of this BitString. This method is only applicable for
+     * buffered BitStrings; all other BitStrings throw a
+     * UnsupportedOperationException.
+     * <p>
+     * Invoke the isBuffered method before invoking this method in order to ensure
+     * that this BitString is buffered.
+     * 
+     * @param bufferMode ABSOLUTE or RELATIVE
+     * @throws UnsupportedOperationException if not buffered
+     */
+    public void bufferSetMode(BufferMode bufferMode) {
+        throw new UnsupportedOperationException("BitString is not buffered");
+    }
+    
     /**
      * Returns an immutable pseudo BitString where the supplied long value appears
      * to repeat successively. The length of the returned BitString is
@@ -740,7 +788,7 @@ public abstract class BitString implements Cloneable, Serializable  {
     }
     
     int baseLength() {
-        return this.stringLength;
+        return this.length();
     }
     
     /**
@@ -749,7 +797,7 @@ public abstract class BitString implements Cloneable, Serializable  {
      * @return {@code true} if the length of this BitString is zero
      */
     public boolean isEmpty() {
-        return this.stringLength == 0;
+        return this.length() == 0;
     }
     
     /**
@@ -771,7 +819,7 @@ public abstract class BitString implements Cloneable, Serializable  {
      *                                       length requires more capacity
      */
     public void setLength(int newLength) {
-        final int oldLength = this.stringLength;
+        final int oldLength = this.length();
         if (newLength == oldLength) return;
         if (newLength < 0) throw new IllegalArgumentException("specified length is negative: " + newLength);
         iSetLength(newLength);
@@ -887,6 +935,15 @@ public abstract class BitString implements Cloneable, Serializable  {
                     (getWord(wordIndex + 1) & (WORD_MASK >>> shift)) | (word << (BITS_PER_WORD - shift)));
         }
     }
+    
+    /**
+     * Returns the number of bits represented by the specified number of
+     * array elements which back this BitString.
+     * 
+     * @param count the number of array elements
+     * @return the number of bits represented by the specified number of array elements
+     */
+    abstract public int bitCount(int count);
     
     /**
      * Returns the offset of the bit at the specified index.
@@ -1026,7 +1083,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         final int leftMarginSize = iterator[3];
         final int rightMarginSize = iterator[4];
         final int remainingLength = iterator[5];
-        if (wordIndex == lastWordIndex || remainingLength <= 0) throw new IllegalStateException();
+        if (wordIndex == lastWordIndex || remainingLength <= 0) throw new InternalError("Iterator overflow");
         if (wordIndex == -1) wordIndex = firstWordIndex;
         else wordIndex++;
         iterator[0] = wordIndex;
@@ -1047,7 +1104,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         final int leftMarginSize = iterator[3];
         final int rightMarginSize = iterator[4];
         int remainingLength = iterator[5];
-        if (wordIndex == firstWordIndex || remainingLength <= 0) throw new IllegalStateException();
+        if (wordIndex == firstWordIndex || remainingLength <= 0) throw new InternalError("Iterator underflow");
         if (wordIndex == -1) wordIndex = lastWordIndex;
         else wordIndex--;
         iterator[0] = wordIndex;
@@ -1107,7 +1164,7 @@ public abstract class BitString implements Cloneable, Serializable  {
             word = fillRightMargin(fill, word, wordIndex, lastWordIndex, rightMarginSize);
             word = shiftArgsLeft(shift, word, fill ? WORD_MASK : 0L);
         } else {
-            final long nextWord = fillRightMargin(fill, getWord(wordIndex+1), wordIndex+1, lastWordIndex, rightMarginSize);
+            final long nextWord = fillRightMargin(fill, getWord(wordIndex + 1), wordIndex + 1, lastWordIndex, rightMarginSize);
             word = shiftArgsLeft(shift, word, nextWord);
         }
         return word;
@@ -1122,7 +1179,7 @@ public abstract class BitString implements Cloneable, Serializable  {
             word = fillLeftMargin(fill, word, wordIndex, firstWordIndex, leftMarginSize);
             word = shiftArgsRight(shift, fill ? WORD_MASK : 0L, word);
         } else {
-            final long prevWord = fillLeftMargin(fill, getWord(wordIndex-1), wordIndex-1, firstWordIndex, leftMarginSize);
+            final long prevWord = fillLeftMargin(fill, getWord(wordIndex - 1), wordIndex - 1, firstWordIndex, leftMarginSize);
             word = shiftArgsRight(shift, prevWord, word);
         }
         return word;
@@ -7792,6 +7849,9 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         /**
          * Returns a new Primitive constructed from the specified boolean value.
+         * <p>
+         * The boolean value is stored in the last (right most) bit of the returned
+         * Primitive's internal long field; all the other bits are set to zero.
          * 
          * @param booleanValue the boolean value used to construct this Primitive
          * @return a new Primitive
@@ -7802,6 +7862,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         /**
          * Returns a new Primitive constructed from the specified byte value.
+         * <p>
+         * The byte value is stored in the last (right most) 8 bits of the returned
+         * Primitive's internal long field; all the other bits are set to zero.
+         * Specifically: {@code long = Byte.toUnsignedLong(byteValue)}.
          * 
          * @param byteValue the byte value used to construct this Primitive
          * @return a new Primitive
@@ -7812,6 +7876,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         /**
          * Returns a new Primitive constructed from the specified char value.
+         * <p>
+         * The char value is stored in the last (right most) 16 bits of the returned
+         * Primitive's internal long field; all the other bits are set to zero.
+         * Specifically: {@code long = (long)charValue}.
          * 
          * @param charValue the character value used to construct this Primitive
          * @return a new Primitive
@@ -7822,6 +7890,9 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         /**
          * Returns a new Primitive constructed from the specified double value.
+         * <p>
+         * The double value is stored in the returned Primitive's internal long field as:
+         * {@code long = Double.doubleToRawLongBits(doubleValue)}.
          * 
          * @param doubleValue the double value used to construct this Primitive
          * @return a new Primitive
@@ -7832,6 +7903,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         /**
          * Returns a new Primitive constructed from the specified float value.
+         * <p>
+         * The float value is stored in the last (right most) 32 bits of the returned
+         * Primitive's internal long field; all the other bits are set to zero.
+         * Specifically: {@code long = Integer.toUnsignedLong(Float.floatToRawIntBits(floatValue))}.
          * 
          * @param floatValue the float value used to construct this Primitive
          * @return a new Primitive
@@ -7842,6 +7917,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         /**
          * Returns a new Primitive constructed from the specified int value.
+         * <p>
+         * The int value is stored in the last (right most) 32 bits of the returned
+         * Primitive's internal long field; all the other bits are set to zero.
+         * Specifically: {@code long = Integer.toUnsignedLong(intValue)}.
          * 
          * @param intValue the integer value used to construct this Primitive
          * @return a new Primitive
@@ -7862,6 +7941,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         /**
          * Returns a new Primitive constructed from the specified short value.
+         * <p>
+         * The short value is stored in the last (right most) 16 bits of the returned
+         * Primitive's internal long field; all the other bits are set to zero.
+         * Specifically: {@code long = Short.toUnsignedLong(shortValue)}.
          * 
          * @param shortValue the short value used to construct this Primitive
          * @return a new Primitive
@@ -7943,8 +8026,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the boolean value of this Primitive. Only the last (right most) bit
-         * of the internal long field is returned as a boolean.
+         * Returns the boolean value of this Primitive.
+         * <p>
+         * Only the last (right most) bit of the internal long field is returned as a
+         * boolean. Specifically: {@code return (long & 1L) == 0 ? false : true}.
          * 
          * @return the boolean value of this Primitive
          */
@@ -7953,8 +8038,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the byte value of this Primitive. Only the last (right most) 8 bits
-         * of the internal long field is returned as a byte.
+         * Returns the byte value of this Primitive.
+         * <p>
+         * Only the last (right most) 8 bits of the internal long field is returned as a
+         * byte. Specifically: {@code return (byte) long}.
          * 
          * @return the byte value of this Primitive
          */
@@ -7963,8 +8050,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the char value of this Primitive. Only the last (right most) 16 bits
-         * of the internal long field is returned as a char.
+         * Returns the char value of this Primitive.
+         * <p>
+         * Only the last (right most) 16 bits of the internal long field is returned as
+         * a char. Specifically: {@code return (char) long}.
          * 
          * @return the char value of this Primitive
          */
@@ -7973,9 +8062,12 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the double value of this Primitive. The internal long field is
-         * considered to be a representation of a floating-point value according to the
-         * IEEE 754 floating-point "double format" bit layout.
+         * Returns the double value of this Primitive.
+         * <p>
+         * The internal long field is considered to be a representation of a
+         * floating-point value according to the IEEE 754 floating-point "double format"
+         * bit layout. Specifically:
+         * {@code return Double.longBitsToDouble(long)}.
          * 
          * @return the double value of this Primitive
          */
@@ -7984,10 +8076,12 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the float value of this Primitive. The last (right most) 32 bits of
-         * the internal long field is considered to be a representation of a
-         * floating-point value according to the IEEE 754 floating-point "single format"
-         * bit layout.
+         * Returns the float value of this Primitive.
+         * <p>
+         * The last (right most) 32 bits of the internal long field is considered to be
+         * a representation of a floating-point value according to the IEEE 754
+         * floating-point "single format" bit layout. Specifically:
+         * {@code return Float.intBitsToFloat((int) long)}.
          * 
          * @return the float value of this Primitive
          */
@@ -7996,8 +8090,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the int value of this Primitive. Only the last (right most) 32 bits
-         * of the internal long field is returned as an int.
+         * Returns the int value of this Primitive.
+         * <p>
+         * Only the last (right most) 32 bits of the internal long field is returned as
+         * an int. Specifically: {@code return (int) long}.
          * 
          * @return the int value of this Primitive
          */
@@ -8006,8 +8102,9 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the long value of this Primitive. The internal long field is returned
-         * as is.
+         * Returns the long value of this Primitive.
+         * <p>
+         * The internal long field is returned as is.
          * 
          * @return the char value of this Primitive
          */
@@ -8016,8 +8113,10 @@ public abstract class BitString implements Cloneable, Serializable  {
         }
         
         /**
-         * Returns the short value of this Primitive. Only the last (right most) 16 bits
-         * of the internal long field is returned as a short.
+         * Returns the short value of this Primitive.
+         * <p>
+         * Only the last (right most) 16 bits of the internal long field is returned as
+         * a short. Specifically: {@code return (short) long}.
          * 
          * @return the short value of this Primitive
          */
@@ -8154,6 +8253,11 @@ public abstract class BitString implements Cloneable, Serializable  {
             throwCanNotBeModifiedException();
         }
         
+        @Override
+        public int bitCount(int count) {
+            return count << ADDRESS_BITS_PER_LONG;
+        }
+        
     }
     
     private static class Range extends BitString {
@@ -8229,20 +8333,19 @@ public abstract class BitString implements Cloneable, Serializable  {
         
         @Override
         void resizeBackingArray(int capacity) {
-            throw new UnsupportedOperationException();
-            //base.resizeBackingArray(capacity);
+            throw new InternalError("resizeBackingArray method for a Range should never be invoked");
         }
         
         @Override
         public int capacity() {
             checkForModificationException();
-            return base.capacity() - base.length() + this.stringLength;
+            return base.capacity() - base.length() + this.length();
         }
         
         @Override
         public int ensureCapacity(int length) {
             checkForModificationException();
-            long baseCapacity = (long) length - this.stringLength + base.length();
+            long baseCapacity = (long) length - this.length() + base.length();
             if (baseCapacity > Integer.MAX_VALUE) baseCapacity = Integer.MAX_VALUE;
             base.ensureCapacity((int)baseCapacity);
             return capacity();
@@ -8257,7 +8360,7 @@ public abstract class BitString implements Cloneable, Serializable  {
         @Override
         public int length() {
             checkForModificationException();
-            return this.stringLength;
+            return super.length();
         }
         
         @Override
@@ -8297,6 +8400,10 @@ public abstract class BitString implements Cloneable, Serializable  {
             }
         }
         
+        @Override
+        public int bitCount(int count) {
+            return base.bitCount(count);
+        }
         
         @Override
         int offset(int bitIndex) {
